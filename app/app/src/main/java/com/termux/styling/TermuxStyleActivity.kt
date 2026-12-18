@@ -125,10 +125,8 @@ class TermuxStyleActivity : Activity() {
             if (dotIndex != -1) fileName = fileName.substring(0, dotIndex)
             fileName += ".txt"
 
-            assets.open("$assetsFolder/$fileName").use { `in` ->
-                val buffer = ByteArray(`in`.available())
-                `in`.read(buffer)
-                val license = SpannableString(String(buffer))
+            assets.open("$assetsFolder/$fileName").use { input ->
+                val license = SpannableString(input.bufferedReader(StandardCharsets.UTF_8).use { it.readText() })
                 Linkify.addLinks(license, Linkify.ALL)
                 val dialog = AlertDialog.Builder(this)
                         .setTitle(mCurrentSelectable.displayName)
@@ -180,8 +178,10 @@ class TermuxStyleActivity : Activity() {
 
             // Note: Must match TermuxActivity broadcast receiver action.
             val actionReload = TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY.ACTION_RELOAD_STYLE
-            val executeIntent = Intent(actionReload)
-            executeIntent.putExtra(actionReload, if (colors) "colors" else "font")
+            val executeIntent = Intent(actionReload).apply {
+                setPackage(packageName)
+                putExtra(actionReload, if (colors) "colors" else "font")
+            }
             sendBroadcast(executeIntent)
         } catch (e: Exception) {
             Log.w("termux", "Failed to write $outputFile", e)
