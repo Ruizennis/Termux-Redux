@@ -101,6 +101,13 @@
             android:theme="@style/Theme.TermuxApp.DayNight.NoActionBar" />
 
         <activity
+            android:name=".styling.TermuxStyleActivity"
+            android:exported="false"
+            android:label="@string/action_style_terminal"
+            android:noHistory="true"
+            android:theme="@style/TermuxStyleTheme" />
+
+        <activity
             android:name=".shared.activities.ReportActivity"
             android:theme="@style/Theme.MarkdownViewActivity.DayNight"
             android:documentLaunchMode="intoExisting" />

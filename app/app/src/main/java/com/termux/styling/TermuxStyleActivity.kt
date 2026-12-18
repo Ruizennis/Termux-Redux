@@ -16,6 +16,8 @@ import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
+import com.termux.R
+import com.termux.shared.termux.TermuxConstants
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -94,15 +96,15 @@ class TermuxStyleActivity : Activity() {
 
         val colorList = ArrayList<Selectable>()
         val fontList = ArrayList<Selectable>()
-        for (assetType in arrayOf("colors", "fonts")) {
-            val isColors = assetType == "colors"
+        for (assetType in arrayOf("styling/colors", "styling/fonts")) {
+            val isColors = assetType == "styling/colors"
             val assetsFileExtension = if (isColors) ".properties" else ".ttf"
             val currentList = if (isColors) colorList else fontList
 
-            currentList.add(Selectable(if (isColors) DEFAULT_FILENAME else DEFAULT_FILENAME))
+            currentList.add(Selectable(DEFAULT_FILENAME))
 
             try {
-                assets.list(assetType)!!
+                assets.list(assetType).orEmpty()
                         .filter { it.endsWith(assetsFileExtension) }
                         .forEach { currentList.add(Selectable(it)) }
             } catch (e: IOException) {
@@ -117,7 +119,7 @@ class TermuxStyleActivity : Activity() {
 
     private fun showLicense(mCurrentSelectable: Selectable, colors: Boolean) {
         try {
-            val assetsFolder = if (colors) "colors" else "fonts"
+            val assetsFolder = if (colors) "styling/colors" else "styling/fonts"
             var fileName = mCurrentSelectable.fileName
             val dotIndex = fileName.lastIndexOf('.')
             if (dotIndex != -1) fileName = fileName.substring(0, dotIndex)
@@ -144,7 +146,7 @@ class TermuxStyleActivity : Activity() {
     private fun copyFile(mCurrentSelectable: Selectable?, colors: Boolean) {
         val outputFile = if (colors) "colors.properties" else "font.ttf"
         try {
-            val assetsFolder = if (colors) "colors" else "fonts"
+            val assetsFolder = if (colors) "styling/colors" else "styling/fonts"
 
             val context = applicationContext
             val homeDir = File(context.filesDir, "home")
@@ -176,8 +178,8 @@ class TermuxStyleActivity : Activity() {
             }
             atomicFile.finishWrite(out)
 
-            // Note: Must match constant in Term#onCreate():
-            val actionReload = "com.termux.app.reload_style"
+            // Note: Must match TermuxActivity broadcast receiver action.
+            val actionReload = TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY.ACTION_RELOAD_STYLE
             val executeIntent = Intent(actionReload)
             executeIntent.putExtra(actionReload, if (colors) "colors" else "font")
             sendBroadcast(executeIntent)
