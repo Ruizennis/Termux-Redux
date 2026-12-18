@@ -200,16 +200,35 @@ def downloadBootstrap(String arch, String expectedChecksum, String version) {
     logger.quiet("Downloading " + remoteUrl + " ...")
 
     file.parentFile.mkdirs()
-    def out = new BufferedOutputStream(new FileOutputStream(file))
-
-    def connection = new URL(remoteUrl).openConnection()
-    connection.setInstanceFollowRedirects(true)
-    def digestStream = new java.security.DigestInputStream(connection.inputStream, digest)
-    out << digestStream
-    out.close()
-
-    def checksum = new BigInteger(1, digest.digest()).toString(16)
-    while (checksum.length() < 64) { checksum = "0" + checksum }
+    def maxAttempts = 4
+    def checksum = null
+    def lastError = null
+    for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+        digest.reset()
+        try {
+            def connection = new URL(remoteUrl).openConnection()
+            connection.setInstanceFollowRedirects(true)
+            connection.setConnectTimeout(30000)
+            connection.setReadTimeout(60000)
+            new BufferedOutputStream(new FileOutputStream(file)).withCloseable { out ->
+                new java.security.DigestInputStream(connection.inputStream, digest).withCloseable { digestStream ->
+                    out << digestStream
+                }
+            }
+            checksum = new BigInteger(1, digest.digest()).toString(16)
+            while (checksum.length() < 64) { checksum = "0" + checksum }
+            lastError = null
+            break
+        } catch (IOException e) {
+            lastError = e
+            if (file.exists()) file.delete()
+            logger.quiet("Attempt " + attempt + "/" + maxAttempts + " failed for " + remoteUrl + ": " + e.message)
+            if (attempt < maxAttempts) Thread.sleep(3000L * attempt)
+        }
+    }
+    if (lastError != null) {
+        throw new GradleException("Failed to download " + remoteUrl + " after " + maxAttempts + " attempts", lastError)
+    }
     if (checksum != expectedChecksum) {
         file.delete()
         throw new GradleException("Wrong checksum for " + remoteUrl + ": expected: " + expectedChecksum + ", actual: " + checksum)
