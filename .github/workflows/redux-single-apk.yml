@@ -8,16 +8,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+      - name: Grant gradlew execute permission
+        working-directory: app
+        run: chmod +x ./gradlew
       - name: Build debug APK
         working-directory: app
         run: ./gradlew :app:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: termux-redux-debug-apk
-          path: app/app/build/outputs/apk/debug/*.apk
+          path: app/app/build/outputs/apk/debug/**/*.apk
