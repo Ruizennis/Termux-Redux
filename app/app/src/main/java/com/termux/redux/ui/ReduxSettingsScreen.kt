@@ -1,0 +1,538 @@
+package com.termux.redux.ui
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.termux.redux.ReduxPrefs
+import com.termux.shared.termux.TermuxConstants
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReduxSettingsScreen(
+    onBack: () -> Unit,
+    onOpenLegacySection: (String) -> Unit,
+    onThemeChanged: (String, Boolean, String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var themeMode by remember { mutableStateOf(ReduxPrefs.themeMode) }
+    var useDynamicColors by remember { mutableStateOf(ReduxPrefs.useDynamicColors) }
+    var accentPreset by remember { mutableStateOf(ReduxPrefs.accentPreset) }
+
+    var bgWallpaperMode by remember { mutableStateOf(ReduxPrefs.bgWallpaperMode) }
+    var bgImagePath by remember { mutableStateOf(ReduxPrefs.bgImagePath) }
+    var bgOpacity by remember { mutableFloatStateOf(ReduxPrefs.bgOpacity) }
+    var bgDim by remember { mutableFloatStateOf(ReduxPrefs.bgDim) }
+    var bgBlurDp by remember { mutableFloatStateOf(ReduxPrefs.bgBlurDp) }
+
+    var borderColorHex by remember { mutableStateOf(ReduxPrefs.borderColorHex) }
+    var borderAlpha by remember { mutableFloatStateOf(ReduxPrefs.borderAlpha) }
+    var borderThicknessDp by remember { mutableFloatStateOf(ReduxPrefs.borderThicknessDp) }
+
+    var osc52Enabled by remember { mutableStateOf(ReduxPrefs.osc52Enabled) }
+    var githubRepo by remember { mutableStateOf(ReduxPrefs.githubRepo) }
+    var githubPat by remember { mutableStateOf(ReduxPrefs.githubPat) }
+    var updateStatus by remember { mutableStateOf("Checks latest successful workflow artifact") }
+    var checkingUpdates by remember { mutableStateOf(false) }
+
+    var showColorDialog by remember { mutableStateOf(false) }
+    var showFontDialog by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val outFile = File(context.filesDir, "redux_bg_image.png")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                }
+                ReduxPrefs.save(context) { putString("bg_image_path", outFile.absolutePath) }
+                withContext(Dispatchers.Main) {
+                    bgImagePath = outFile.absolutePath
+                    Toast.makeText(context, "Background image saved", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Settings", fontWeight = FontWeight.SemiBold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            // --- Updates Card (matches Screenshot 1) ---
+            ReduxCard(title = "App Updates (Workflow Artifacts)") {
+                OutlinedTextField(
+                    value = githubRepo,
+                    onValueChange = {
+                        githubRepo = it
+                        ReduxPrefs.save(context) { putString("github_repo", it.trim()) }
+                    },
+                    label = { Text("GitHub Repo (owner/name)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                OutlinedTextField(
+                    value = githubPat,
+                    onValueChange = {
+                        githubPat = it
+                        ReduxPrefs.save(context) { putString("github_pat", it.trim()) }
+                    },
+                    label = { Text("GitHub PAT (required for artifacts)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                Button(
+                    onClick = {
+                        if (checkingUpdates) return@Button
+                        checkingUpdates = true
+                        updateStatus = "Checking latest build..."
+                        scope.launch {
+                            updateStatus = checkLatestArtifact(githubRepo, githubPat)
+                            checkingUpdates = false
+                        }
+                    },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (checkingUpdates) "Checking..." else "Check for Updates", fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    text = updateStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // --- Display & Material You Card ---
+            ReduxCard(title = "Display & Material You") {
+                Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+                        FilterChip(
+                            selected = themeMode == key,
+                            onClick = {
+                                themeMode = key
+                                ReduxPrefs.save(context) { putString("theme_mode", key) }
+                                onThemeChanged(themeMode, useDynamicColors, accentPreset)
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SwitchRow(
+                        icon = Icons.Rounded.Palette,
+                        title = "Use system colors",
+                        subtitle = "Apply Material You dynamic colors",
+                        checked = useDynamicColors,
+                        onCheckedChange = {
+                            useDynamicColors = it
+                            ReduxPrefs.save(context) { putBoolean("use_dynamic_colors", it) }
+                            onThemeChanged(themeMode, useDynamicColors, accentPreset)
+                        },
+                    )
+                }
+                if (!useDynamicColors || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    Text("Accent color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AccentPresets.forEach { (key, color) ->
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(
+                                        width = if (accentPreset == key) 3.dp else 0.dp,
+                                        color = if (accentPreset == key) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                        shape = CircleShape,
+                                    )
+                                    .clickable {
+                                        accentPreset = key
+                                        ReduxPrefs.save(context) { putString("accent_preset", key) }
+                                        onThemeChanged(themeMode, useDynamicColors, accentPreset)
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // --- Styling Card (merged Termux:Styling) ---
+            ReduxCard(title = "Terminal Styling") {
+                ActionRow(
+                    icon = Icons.Rounded.ColorLens,
+                    title = "Color scheme",
+                    subtitle = "Choose from built-in themes",
+                    onClick = { showColorDialog = true },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ActionRow(
+                    icon = Icons.Rounded.FontDownload,
+                    title = "Terminal font",
+                    subtitle = "Choose from bundled fonts",
+                    onClick = { showFontDialog = true },
+                )
+            }
+
+            // --- Background & Border Card (terminal only) ---
+            ReduxCard(title = "Background & Border (Terminal)") {
+                SwitchRow(
+                    icon = Icons.Rounded.Wallpaper,
+                    title = "Translucent wallpaper mode",
+                    subtitle = "Show Android wallpaper behind terminal",
+                    checked = bgWallpaperMode,
+                    onCheckedChange = {
+                        bgWallpaperMode = it
+                        ReduxPrefs.save(context) { putBoolean("bg_wallpaper_mode", it) }
+                    },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            imagePicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Pick image")
+                    }
+                    if (bgImagePath.isNotEmpty()) {
+                        TextButton(onClick = {
+                            File(bgImagePath).delete()
+                            bgImagePath = ""
+                            ReduxPrefs.save(context) { putString("bg_image_path", "") }
+                        }) { Text("Clear") }
+                    }
+                }
+                SliderRow("Terminal opacity", bgOpacity, 0.1f..1f, "${(bgOpacity * 100).toInt()}%") {
+                    bgOpacity = it
+                    ReduxPrefs.save(context) { putFloat("bg_opacity", it) }
+                }
+                SliderRow("Dim overlay", bgDim, 0f..0.9f, "${(bgDim * 100).toInt()}%") {
+                    bgDim = it
+                    ReduxPrefs.save(context) { putFloat("bg_dim", it) }
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SliderRow("Blur radius", bgBlurDp, 0f..25f, "${bgBlurDp.toInt()} dp") {
+                        bgBlurDp = it
+                        ReduxPrefs.save(context) { putFloat("bg_blur_dp", it) }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                OutlinedTextField(
+                    value = borderColorHex,
+                    onValueChange = {
+                        borderColorHex = it
+                        if (runCatching { AndroidColor.parseColor(it) }.isSuccess) {
+                            ReduxPrefs.save(context) { putString("border_color_hex", it) }
+                        }
+                    },
+                    label = { Text("Border color (hex, e.g. #0E637B)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                SliderRow("Border opacity", borderAlpha, 0f..1f, "${(borderAlpha * 100).toInt()}%") {
+                    borderAlpha = it
+                    ReduxPrefs.save(context) { putFloat("border_alpha", it) }
+                }
+                SliderRow("Border thickness", borderThicknessDp, 0f..12f, "${borderThicknessDp.toInt()} dp") {
+                    borderThicknessDp = it
+                    ReduxPrefs.save(context) { putFloat("border_thickness_dp", it) }
+                }
+            }
+
+            // --- Clipboard & OSC52 Card ---
+            ReduxCard(title = "Clipboard & OSC52") {
+                SwitchRow(
+                    icon = Icons.Rounded.ContentCopy,
+                    title = "Allow OSC52 read/write",
+                    subtitle = "Up to 10 MB limit (wired in emulator step)",
+                    checked = osc52Enabled,
+                    onCheckedChange = {
+                        osc52Enabled = it
+                        ReduxPrefs.save(context) { putBoolean("osc52_enabled", it) }
+                    },
+                )
+            }
+
+            // --- App Icon Card ---
+            ReduxCard(title = "App Icon") {
+                ActionRow(
+                    icon = Icons.Rounded.Apps,
+                    title = "Launcher icon",
+                    subtitle = "Active: ${ReduxPrefs.selectedAppIcon} (add PNGs to app/custom-icons/)",
+                    onClick = {
+                        Toast.makeText(context, "Icon alias generator coming in next step", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+
+            // --- Core Termux Preferences Card ---
+            ReduxCard(title = "Core Termux Preferences") {
+                ActionRow(Icons.Rounded.Terminal, "Terminal & I/O", "Extra keys, keyboard, debugging") {
+                    onOpenLegacySection("termux")
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showColorDialog) {
+        AssetPickerDialog(
+            title = "Select Color Scheme",
+            assetDir = "styling/colors",
+            onDismiss = { showColorDialog = false },
+            onSelect = { fileName ->
+                applyStylingAsset(context, "styling/colors/$fileName", "colors.properties")
+                showColorDialog = false
+            },
+        )
+    }
+    if (showFontDialog) {
+        AssetPickerDialog(
+            title = "Select Font",
+            assetDir = "styling/fonts",
+            onDismiss = { showFontDialog = false },
+            onSelect = { fileName ->
+                applyStylingAsset(context, "styling/fonts/$fileName", "font.ttf")
+                showFontDialog = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun ReduxCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun ActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SliderRow(
+    label: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    valueLabel: String,
+    onValueChange: (Float) -> Unit,
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            Text(valueLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(value = value, onValueChange = onValueChange, valueRange = range)
+    }
+}
+
+@Composable
+private fun AssetPickerDialog(
+    title: String,
+    assetDir: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val itemsList = remember(assetDir) {
+        (context.assets.list(assetDir) ?: emptyArray())
+            .filter { it.endsWith(".properties") || it.endsWith(".ttf") }
+            .sorted()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                items(itemsList) { fileName ->
+                    val label = fileName.substringBeforeLast('.').replace('-', ' ')
+                    Text(
+                        text = label,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(fileName) }
+                            .padding(vertical = 12.dp, horizontal = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+private fun applyStylingAsset(context: Context, assetPath: String, targetName: String) {
+    runCatching {
+        val dir = File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH)
+        dir.mkdirs()
+        val out = File(dir, targetName)
+        context.assets.open(assetPath).use { input ->
+            FileOutputStream(out).use { output -> input.copyTo(output) }
+        }
+        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+        Toast.makeText(context, "Applied $targetName", Toast.LENGTH_SHORT).show()
+    }.onFailure {
+        Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private suspend fun checkLatestArtifact(repo: String, pat: String): String = withContext(Dispatchers.IO) {
+    if (pat.isBlank()) return@withContext "Add a GitHub PAT first (required to read workflow artifacts)."
+    runCatching {
+        val url = URL("https://api.github.com/repos/${repo.trim()}/actions/artifacts?per_page=1")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            setRequestProperty("Authorization", "Bearer ${pat.trim()}")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            connectTimeout = 15000
+            readTimeout = 15000
+        }
+        val code = conn.responseCode
+        val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
+            ?.bufferedReader()?.readText().orEmpty()
+        if (code !in 200..299) return@runCatching "GitHub API error ($code)"
+        val artifacts = JSONObject(body).optJSONArray("artifacts")
+        if (artifacts == null || artifacts.length() == 0) return@runCatching "No artifacts found."
+        val latest = artifacts.getJSONObject(0)
+        val name = latest.optString("name")
+        val updated = latest.optString("updated_at")
+        "Latest: $name ($updated)"
+    }.getOrElse { "Error: ${it.message}" }
+}

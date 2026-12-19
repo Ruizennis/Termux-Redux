@@ -1,0 +1,54 @@
+package com.termux.redux
+
+import android.content.Context
+import android.content.SharedPreferences
+
+object ReduxPrefs {
+    private const val PREF_NAME = "termux_redux_prefs"
+
+    private fun prefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+
+    var themeMode: String = "system"
+    var useDynamicColors: Boolean = true
+    var accentPreset: String = "teal"
+
+    var bgWallpaperMode: Boolean = false
+    var bgImagePath: String = ""
+    var bgOpacity: Float = 0.85f
+    var bgDim: Float = 0.35f
+    var bgBlurDp: Float = 0f
+
+    var borderColorHex: String = "#0E637B"
+    var borderAlpha: Float = 0.0f
+    var borderThicknessDp: Float = 0f
+
+    var osc52Enabled: Boolean = true
+    var githubRepo: String = "Ruizennis/Termux-Redux"
+    var githubPat: String = ""
+    var selectedAppIcon: String = "default"
+
+    fun load(context: Context) {
+        val p = prefs(context)
+        themeMode = p.getString("theme_mode", "system") ?: "system"
+        useDynamicColors = p.getBoolean("use_dynamic_colors", true)
+        accentPreset = p.getString("accent_preset", "teal") ?: "teal"
+        bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", false)
+        bgImagePath = p.getString("bg_image_path", "") ?: ""
+        bgOpacity = p.getFloat("bg_opacity", 0.85f)
+        bgDim = p.getFloat("bg_dim", 0.35f)
+        bgBlurDp = p.getFloat("bg_blur_dp", 0f)
+        borderColorHex = p.getString("border_color_hex", "#0E637B") ?: "#0E637B"
+        borderAlpha = p.getFloat("border_alpha", 0.0f)
+        borderThicknessDp = p.getFloat("border_thickness_dp", 0f)
+        osc52Enabled = p.getBoolean("osc52_enabled", true)
+        githubRepo = p.getString("github_repo", "Ruizennis/Termux-Redux") ?: "Ruizennis/Termux-Redux"
+        githubPat = p.getString("github_pat", "") ?: ""
+        selectedAppIcon = p.getString("selected_app_icon", "default") ?: "default"
+    }
+
+    fun save(context: Context, edit: SharedPreferences.Editor.() -> Unit) {
+        prefs(context).edit().apply(edit).apply()
+        load(context)
+    }
+}
