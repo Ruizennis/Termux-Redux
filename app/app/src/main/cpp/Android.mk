@@ -3,3 +3,12 @@ include $(CLEAR_VARS)
 LOCAL_MODULE := libtermux-bootstrap
 LOCAL_SRC_FILES := termux-bootstrap-zip.S termux-bootstrap.c
 include $(BUILD_SHARED_LIBRARY)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := redux_deb_hook
+LOCAL_MODULE_FILENAME := libredux_deb_hook
+LOCAL_MODULE_SUFFIX := .so
+LOCAL_SRC_FILES := redux_deb_hook.c
+LOCAL_LDLIBS := -lz
+LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Werror -Os -fno-stack-protector
+include $(BUILD_EXECUTABLE)

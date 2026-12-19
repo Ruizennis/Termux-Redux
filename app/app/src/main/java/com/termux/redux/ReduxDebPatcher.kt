@@ -53,21 +53,8 @@ object ReduxDebPatcher {
     fun ensureAptHook(ctx: Context) {
         val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
         if (!File(prefix, "bin/dpkg").exists() || !File(prefix, "bin/bash").exists()) return
-        val hookScript = File(prefix, "bin/redux-deb-hook")
-        hookScript.parentFile?.mkdirs()
-        hookScript.writeText("""#!$prefix/bin/sh
-CFG="$prefix/tmp/.redux_patch"
-[ -f "${'$'}CFG" ] || exit 0
-read -r PORT TOKEN < "${'$'}CFG"
-while IFS= read -r deb; do
-    [ -f "${'$'}deb" ] || continue
-    if [ -x "$prefix/bin/curl" ]; then
-        $prefix/bin/curl -fsS --max-time 60 "http://127.0.0.1:${'$'}PORT/patch?t=${'$'}TOKEN" --data-urlencode "f=${'$'}deb" >/dev/null 2>&1 || echo "redux-deb-hook: patch failed for ${'$'}deb" >&2
-    fi
-done
-exit 0
-""")
-        hookScript.setExecutable(true, false)
+        val nativeHook = File(ctx.applicationInfo.nativeLibraryDir, "libredux_deb_hook.so")
+        val hookScript = if (nativeHook.exists()) nativeHook else File(prefix, "bin/redux-deb-hook")
         val conf = File(prefix, "etc/apt/apt.conf.d/99-redux-patch")
         conf.parentFile?.mkdirs()
         conf.writeText("DPkg::Pre-Install-Pkgs { \"${hookScript.absolutePath}\"; };\n")
