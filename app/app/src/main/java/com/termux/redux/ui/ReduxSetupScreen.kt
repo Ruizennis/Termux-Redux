@@ -34,7 +34,7 @@ import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 private const val EXPORT_CMD_HOME =
-    "apt-mark showmanual 2>/dev/null | sort > ~/pkg-list.txt && (cd /data/data/com.termux/files && find home \( -path home/.cache -o -path home/.gradle -o -path home/.npm -o -path home/termux-redux-backup.tar.gz \) -prune -o ! -type s ! -type p -print0) | tar -C /data/data/com.termux/files --no-recursion --null -T - --checkpoint=200 --checkpoint-action=echo=\"Archived %u blocks...\" -czf ~/termux-redux-backup.tar.gz && ls -lh ~/termux-redux-backup.tar.gz"
+    """apt-mark showmanual 2>/dev/null | sort > ~/pkg-list.txt && (cd /data/data/com.termux/files && find home \( -path home/.cache -o -path home/.gradle -o -path home/.npm -o -path home/termux-redux-backup.tar.gz \) -prune -o ! -type s ! -type p -print0) | tar -C /data/data/com.termux/files --no-recursion --null -T - --checkpoint=200 --checkpoint-action=echo="Archived %u blocks..." -czf ~/termux-redux-backup.tar.gz && ls -lh ~/termux-redux-backup.tar.gz"""
 
 private const val EXPORT_CMD_FULL =
     "tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C /data/data/com.termux/files home usr/bin usr/etc usr/local"
