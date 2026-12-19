@@ -53,7 +53,7 @@ if [ "$#" -ge 2 ]; then
 else
     TITLE="Redux"; BODY="$*"
 fi
-printf '\033]777;notify;%s;%s\007' "$TITLE" "$BODY"
+printf '\033]777;notify;%s;%s\007' "${'$'}TITLE" "${'$'}BODY"
 """)
                 script.setExecutable(true, false)
             }
