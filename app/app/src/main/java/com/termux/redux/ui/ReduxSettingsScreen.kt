@@ -206,7 +206,7 @@ fun ReduxSettingsScreen(
             ReduxCard(title = "Display & Material You") {
                 Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
+                    listOf("system" to "System", "light" to "Light", "dark" to "Dark", "oled" to "OLED").forEach { (key, label) ->
                         FilterChip(
                             selected = themeMode == key,
                             onClick = {
@@ -297,7 +297,7 @@ fun ReduxSettingsScreen(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
-                        File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "colors.properties").delete()
+                        listOf(File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/colors.properties"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".config/termux/colors.properties"), File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "colors.properties")).forEach { if (it.exists()) it.delete() }
                         context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
                         Toast.makeText(context, "Color scheme reset to default", Toast.LENGTH_SHORT).show()
                     }) {
@@ -323,7 +323,7 @@ fun ReduxSettingsScreen(
                         Text("Upload font")
                     }
                     TextButton(onClick = {
-                        File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "font.ttf").delete()
+                        listOf(File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/font.ttf"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".config/termux/font.ttf"), File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "font.ttf")).forEach { if (it.exists()) it.delete() }
                         context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
                         Toast.makeText(context, "Font reset to default", Toast.LENGTH_SHORT).show()
                     }) {

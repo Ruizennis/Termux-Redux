@@ -57,9 +57,11 @@ public class TermuxSessionsListViewController extends ArrayAdapter<TermuxSession
             return sessionRowView;
         }
 
-        boolean shouldEnableDarkTheme = ThemeUtils.shouldEnableDarkTheme(mActivity, NightMode.getAppNightMode().getName());
+        boolean shouldEnableDarkTheme = com.termux.redux.ReduxDrawerTheme.isDark(mActivity);
+        com.termux.redux.ReduxDrawerTheme.apply(mActivity);
 
-        if (shouldEnableDarkTheme) {
+        sessionTitleView.setBackground(ContextCompat.getDrawable(mActivity, shouldEnableDarkTheme ? R.drawable.redux_session_row_dark : R.drawable.redux_session_row_light));
+        if (false) {
             sessionTitleView.setBackground(
                 ContextCompat.getDrawable(mActivity, R.drawable.redux_session_row_dark)
             );
