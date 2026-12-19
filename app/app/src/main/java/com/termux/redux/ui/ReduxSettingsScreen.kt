@@ -68,6 +68,9 @@ fun ReduxSettingsScreen(
     var borderAlpha by remember { mutableFloatStateOf(ReduxPrefs.borderAlpha) }
     var borderThicknessDp by remember { mutableFloatStateOf(ReduxPrefs.borderThicknessDp) }
 
+    var hideStatusBar by remember { mutableStateOf(ReduxPrefs.hideStatusBar) }
+    var hideNavBar by remember { mutableStateOf(ReduxPrefs.hideNavBar) }
+    var doubleBackToExit by remember { mutableStateOf(ReduxPrefs.doubleBackToExit) }
     var osc52Enabled by remember { mutableStateOf(ReduxPrefs.osc52Enabled) }
     var githubRepo by remember { mutableStateOf(ReduxPrefs.githubRepo) }
     var githubPat by remember { mutableStateOf(ReduxPrefs.githubPat) }
@@ -76,6 +79,7 @@ fun ReduxSettingsScreen(
 
     var showColorDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
+    var showSetupWizard by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -222,6 +226,37 @@ fun ReduxSettingsScreen(
                         }
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                SwitchRow(
+                    icon = Icons.Rounded.Fullscreen,
+                    title = "Fullscreen (hide status bar)",
+                    subtitle = "Hide top system status bar in terminal",
+                    checked = hideStatusBar,
+                    onCheckedChange = {
+                        hideStatusBar = it
+                        ReduxPrefs.save(context) { putBoolean("hide_status_bar", it) }
+                    },
+                )
+                SwitchRow(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = "Hide bottom navigation bar",
+                    subtitle = "Immersive mode hides bottom UI bar too",
+                    checked = hideNavBar,
+                    onCheckedChange = {
+                        hideNavBar = it
+                        ReduxPrefs.save(context) { putBoolean("hide_nav_bar", it) }
+                    },
+                )
+                SwitchRow(
+                    icon = Icons.Rounded.ExitToApp,
+                    title = "Swipe back twice to exit",
+                    subtitle = "Prevent accidentally closing the terminal",
+                    checked = doubleBackToExit,
+                    onCheckedChange = {
+                        doubleBackToExit = it
+                        ReduxPrefs.save(context) { putBoolean("double_back_to_exit", it) }
+                    },
+                )
             }
 
             // --- Styling Card (merged Termux:Styling) ---
@@ -338,6 +373,16 @@ fun ReduxSettingsScreen(
                 )
             }
 
+            // --- Setup & Migration Card ---
+            ReduxCard(title = "Setup & Migration") {
+                ActionRow(
+                    icon = Icons.Rounded.PhonelinkSetup,
+                    title = "Import from another Termux",
+                    subtitle = "Copy export command & import .tar.gz backup",
+                    onClick = { showSetupWizard = true },
+                )
+            }
+
             // --- Core Termux Preferences Card ---
             ReduxCard(title = "Core Termux Preferences") {
                 ActionRow(Icons.Rounded.Terminal, "Terminal & I/O", "Extra keys, keyboard, debugging") {
@@ -346,6 +391,15 @@ fun ReduxSettingsScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showSetupWizard) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { showSetupWizard = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            ReduxSetupScreen(onDone = { showSetupWizard = false })
         }
     }
 

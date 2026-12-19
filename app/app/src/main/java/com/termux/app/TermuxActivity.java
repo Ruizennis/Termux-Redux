@@ -171,6 +171,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private boolean mIsInvalidState;
 
     private int mNavBarHeight;
+    private long mLastBackPressMs = 0L;
 
     private float mTerminalToolbarDefaultHeight;
 
@@ -601,7 +602,21 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     @SuppressLint("RtlHardcoded")
     @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) ReduxAppearanceHelper.apply(this);
+    }
+
+    @Override
     public void onBackPressed() {
+        if (com.termux.redux.ReduxPrefs.INSTANCE.getDoubleBackToExit()) {
+            long now = System.currentTimeMillis();
+            if (now - mLastBackPressMs > 2000L) {
+                mLastBackPressMs = now;
+                showToast("Swipe/press back again to exit", true);
+                return;
+            }
+        }
         if (getDrawer().isDrawerOpen(Gravity.LEFT)) {
             getDrawer().closeDrawers();
         } else {

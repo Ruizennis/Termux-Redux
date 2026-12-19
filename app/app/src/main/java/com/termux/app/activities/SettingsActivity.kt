@@ -1,8 +1,12 @@
 package com.termux.app.activities
 
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.Toolbar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +33,12 @@ class SettingsActivity : AppCompatActivity() {
         showComposeSettings()
     }
 
+    private fun isDarkMode(): Boolean =
+        ReduxPrefs.themeMode == "dark" ||
+            (ReduxPrefs.themeMode == "system" &&
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES)
+
     private fun showComposeSettings() {
         showingLegacy = false
         setContent {
@@ -42,10 +52,7 @@ class SettingsActivity : AppCompatActivity() {
                 accentPreset = accent,
             ) {
                 val bgColor = MaterialTheme.colorScheme.background
-                val dark = themeMode == "dark" ||
-                    (themeMode == "system" &&
-                        (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                        android.content.res.Configuration.UI_MODE_NIGHT_YES)
+                val dark = isDarkMode()
                 SideEffect {
                     window.statusBarColor = bgColor.toArgb()
                     window.navigationBarColor = bgColor.toArgb()
@@ -70,18 +77,36 @@ class SettingsActivity : AppCompatActivity() {
     private fun openLegacyPreferences(section: String) {
         showingLegacy = true
         setContentView(R.layout.activity_settings)
-        val dark = ReduxPrefs.themeMode == "dark" ||
-            (ReduxPrefs.themeMode == "system" &&
-                (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES)
-        window.statusBarColor = if (dark) android.graphics.Color.parseColor("#0E1216") else android.graphics.Color.parseColor("#F8FAFC")
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !dark
+        val dark = isDarkMode()
+        val bg = if (dark) Color.parseColor("#0E1216") else Color.parseColor("#F8FAFC")
+        val fg = if (dark) Color.WHITE else Color.parseColor("#111827")
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
         AppCompatActivityUtils.setToolbar(this, com.termux.shared.R.id.toolbar)
         AppCompatActivityUtils.setShowBackButtonInActionBar(this, true)
+        findViewById<Toolbar>(com.termux.shared.R.id.toolbar)?.apply {
+            setBackgroundColor(bg)
+            setTitleTextColor(fg)
+            navigationIcon?.setTint(fg)
+        }
         supportFragmentManager
             .beginTransaction()
             .replace(R.id.settings, TermuxPreferencesFragment())
             .commit()
+    }
+
+    override fun finish() {
+        super.finish()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, android.R.anim.fade_in, android.R.anim.slide_out_right)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.slide_out_right)
+        }
     }
 
     override fun onSupportNavigateUp(): Boolean {

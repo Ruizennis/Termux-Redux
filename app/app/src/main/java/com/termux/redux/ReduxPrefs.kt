@@ -27,6 +27,10 @@ object ReduxPrefs {
     var githubRepo: String = "Ruizennis/Termux-Redux"
     var githubPat: String = ""
     var selectedAppIcon: String = "default"
+    var hideStatusBar: Boolean = false
+    var hideNavBar: Boolean = false
+    var doubleBackToExit: Boolean = false
+    var setupCompleted: Boolean = false
 
     fun load(context: Context) {
         val p = prefs(context)
@@ -45,6 +49,10 @@ object ReduxPrefs {
         githubRepo = p.getString("github_repo", "Ruizennis/Termux-Redux") ?: "Ruizennis/Termux-Redux"
         githubPat = p.getString("github_pat", "") ?: ""
         selectedAppIcon = p.getString("selected_app_icon", "default") ?: "default"
+        hideStatusBar = p.getBoolean("hide_status_bar", false)
+        hideNavBar = p.getBoolean("hide_nav_bar", false)
+        doubleBackToExit = p.getBoolean("double_back_to_exit", false)
+        setupCompleted = p.getBoolean("setup_completed", false)
     }
 
     fun save(context: Context, edit: SharedPreferences.Editor.() -> Unit) {
