@@ -1,5 +1,6 @@
 package com.termux.redux.ui
 
+import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,40 +11,40 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import com.termux.redux.ReduxDebPatcher
 import com.termux.shared.termux.TermuxConstants
 import kotlinx.coroutines.*
 import java.io.File
 
-@Composable
-fun ReduxPkgInstallerCard() {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var done by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("") }
-    var progress by remember { mutableFloatStateOf(0f) }
-    var logText by remember { mutableStateOf("") }
-    var skipped by remember { mutableStateOf<List<String>>(emptyList()) }
-    var activeJob by remember { mutableStateOf<Job?>(null) }
-    var activeProc by remember { mutableStateOf<Process?>(null) }
+object ReduxPkgInstaller {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    var running by mutableStateOf(false); private set
+    var done by mutableStateOf(false); private set
+    var status by mutableStateOf(""); private set
+    var progress by mutableFloatStateOf(0f); private set
+    var logText by mutableStateOf(""); private set
+    var skipped by mutableStateOf<List<String>>(emptyList()); private set
+    private var activeJob: Job? = null
+    private var activeProc: Process? = null
 
-    fun appendLog(line: String) {
+    private fun appendLog(app: Context, line: String) {
         logText = (if (logText.isEmpty()) line else "$logText\n$line").lines().takeLast(60).joinToString("\n")
-        ReduxDebPatcher.appendLog(context, ReduxDebPatcher.setupLogFile(context), line)
+        ReduxDebPatcher.appendLog(app, ReduxDebPatcher.setupLogFile(app), line)
     }
 
-    suspend fun runApt(args: List<String>): Int = withContext(Dispatchers.IO) {
+    private suspend fun runApt(app: Context, args: List<String>): Int = withContext(Dispatchers.IO) {
         try {
             val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
             val apt = File(prefix, "bin/apt-get")
-            val cmd = if (apt.exists()) listOf(apt.absolutePath) + args
-                      else listOf("$prefix/bin/sh", "-c", "apt-get " + args.joinToString(" "))
-            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            if (!apt.exists()) {
+                withContext(Dispatchers.Main) { appendLog(app, "ERROR: apt-get missing (bootstrap incomplete)") }
+                return@withContext -1
+            }
+            val pb = ProcessBuilder(listOf(apt.absolutePath) + args).redirectErrorStream(true)
             pb.directory(File(TermuxConstants.TERMUX_HOME_DIR_PATH))
             pb.environment().apply {
                 put("PREFIX", prefix)
@@ -59,7 +60,7 @@ fun ReduxPkgInstallerCard() {
             activeProc = proc
             proc.inputStream.bufferedReader().useLines { lines ->
                 lines.forEach { line ->
-                    if (line.isNotBlank()) withContext(Dispatchers.Main) { appendLog(line) }
+                    if (line.isNotBlank()) withContext(Dispatchers.Main) { appendLog(app, line) }
                 }
             }
             proc.waitFor().also { activeProc = null }
@@ -67,65 +68,93 @@ fun ReduxPkgInstallerCard() {
             throw e
         } catch (e: Throwable) {
             activeProc = null
-            withContext(Dispatchers.Main) { appendLog("ERROR: ${e.javaClass.simpleName}: ${e.message}") }
+            withContext(Dispatchers.Main) { appendLog(app, "ERROR: ${e.javaClass.simpleName}: ${e.message}") }
             -1
         }
     }
 
-
-    suspend fun patchCachedDebs() = withContext(Dispatchers.IO) {
-        val archDir = File("/data/data/${context.packageName}/cache/apt/archives")
-        archDir.listFiles { f -> f.isFile && f.name.endsWith(".deb") }?.forEach { deb ->
-            val res = ReduxDebPatcher.patchDeb(context, deb)
+    private suspend fun patchCachedDebs(app: Context, label: String) = withContext(Dispatchers.IO) {
+        val archDir = File("/data/data/${app.packageName}/cache/apt/archives")
+        val debs = archDir.listFiles { f -> f.isFile && f.name.endsWith(".deb") }?.sortedBy { it.name } ?: return@withContext
+        debs.forEachIndexed { idx, deb ->
+            withContext(Dispatchers.Main) { status = "Patching $label (${idx + 1}/${debs.size}): ${deb.name}" }
+            val res = ReduxDebPatcher.patchDeb(app, deb)
             if (res.isFailure) {
-                withContext(Dispatchers.Main) { appendLog("PATCH ERR ${deb.name}: ${res.exceptionOrNull()?.message}") }
+                withContext(Dispatchers.Main) { appendLog(app, "PATCH ERR ${deb.name}: ${res.exceptionOrNull()?.message}") }
             }
         }
     }
 
+    fun start(ctx: Context) {
+        if (running) return
+        val app = ctx.applicationContext
+        val pkgFile = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt")
+        if (!pkgFile.exists()) { status = "pkg-list.txt not found."; return }
+        val pkgs = runCatching {
+            pkgFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+        }.getOrElse { status = "Read error: ${it.message}"; return }
+        running = true; done = false; skipped = emptyList(); logText = ""; progress = 0f
+        activeJob = scope.launch {
+            try {
+                ReduxDebPatcher.ensureAptHook(app)
+                withContext(Dispatchers.Main) { status = "Updating package lists..." }
+                runApt(app, listOf("update", "-y"))
+                withContext(Dispatchers.Main) { status = "Downloading base upgrades..." }
+                runApt(app, listOf("upgrade", "-y", "-d", "-o", "Dpkg::Options::=--force-confold"))
+                patchCachedDebs(app, "base")
+                withContext(Dispatchers.Main) { status = "Upgrading base packages..." }
+                runApt(app, listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold"))
+                val failed = mutableListOf<String>()
+                val ordered = pkgs.sortedBy { if (it == "tur-repo" || it == "glibc-repo") 0 else 1 }
+                ordered.forEachIndexed { idx, pkg ->
+                    withContext(Dispatchers.Main) {
+                        status = "Installing (${idx + 1}/${pkgs.size}): $pkg"
+                        progress = (idx + 1f) / pkgs.size.coerceAtLeast(1)
+                    }
+                    runApt(app, listOf("install", "-y", "-d", pkg))
+                    patchCachedDebs(app, pkg)
+                    if (runApt(app, listOf("install", "-y", "--no-download", pkg)) != 0) failed.add(pkg)
+                    if (pkg == "tur-repo" || pkg == "glibc-repo") runApt(app, listOf("update", "-y"))
+                }
+                withContext(Dispatchers.Main) {
+                    skipped = failed; done = true
+                    status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
+                }
+            } catch (e: CancellationException) {
+                withContext(Dispatchers.Main) { status = "Cancelled." }
+            } catch (e: Throwable) {
+                withContext(Dispatchers.Main) {
+                    status = "Failed: ${e.message}"
+                    appendLog(app, "CRASH GUARD: ${e.message}")
+                }
+            } finally {
+                withContext(Dispatchers.Main) { running = false }
+            }
+        }
+    }
+
+    fun cancel() {
+        activeProc?.destroy()
+        activeJob?.cancel()
+        running = false
+        status = "Cancelled."
+    }
+}
+
+@Composable
+fun ReduxPkgInstallerCard() {
+    val context = LocalContext.current
+    val running = ReduxPkgInstaller.running
+    val done = ReduxPkgInstaller.done
+    val status = ReduxPkgInstaller.status
+    val progress = ReduxPkgInstaller.progress
+    val logText = ReduxPkgInstaller.logText
+    val skipped = ReduxPkgInstaller.skipped
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
-                onClick = {
-                    val pkgFile = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt")
-                    if (!pkgFile.exists()) { status = "pkg-list.txt not found."; return@Button }
-                    val pkgs = runCatching {
-                        pkgFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
-                    }.getOrElse { status = "Read error: ${it.message}"; return@Button }
-                    running = true; done = false; skipped = emptyList(); logText = ""; progress = 0f
-                    activeJob = scope.launch {
-                        try {
-                            ReduxDebPatcher.ensureAptHook(context)
-                            status = "Updating package lists..."
-                            runApt(listOf("update", "-y"))
-                            status = "Downloading base upgrades..."
-                            runApt(listOf("upgrade", "-y", "-d", "-o", "Dpkg::Options::=--force-confold"))
-                            status = "Patching base .debs..."
-                            patchCachedDebs()
-                            status = "Upgrading base packages..."
-                            runApt(listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold"))
-                            val failed = mutableListOf<String>()
-                            val ordered = pkgs.sortedBy { if (it == "tur-repo" || it == "glibc-repo") 0 else 1 }
-                            ordered.forEachIndexed { idx, pkg ->
-                                status = "Installing (${idx + 1}/${pkgs.size}): $pkg"
-                                progress = (idx + 1f) / pkgs.size.coerceAtLeast(1)
-                                runApt(listOf("install", "-y", "-d", pkg))
-                                patchCachedDebs()
-                                if (runApt(listOf("install", "-y", "--no-download", pkg)) != 0) failed.add(pkg)
-                                if (pkg == "tur-repo" || pkg == "glibc-repo") runApt(listOf("update", "-y"))
-                            }
-                            skipped = failed; done = true
-                            status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
-                        } catch (e: CancellationException) {
-                            status = "Cancelled."
-                        } catch (e: Throwable) {
-                            status = "Failed: ${e.message}"
-                            appendLog("CRASH GUARD: ${e.message}")
-                        } finally {
-                            running = false
-                        }
-                    }
-                },
+                onClick = { ReduxPkgInstaller.start(context) },
                 enabled = !running,
                 shape = RoundedCornerShape(50),
                 modifier = Modifier.weight(1f),
@@ -135,7 +164,7 @@ fun ReduxPkgInstallerCard() {
                 Text(if (running) "Installing..." else "Install packages", fontWeight = FontWeight.SemiBold)
             }
             if (running) {
-                OutlinedButton(onClick = { activeProc?.destroy(); activeJob?.cancel(); running = false; status = "Cancelled." }, shape = RoundedCornerShape(50)) {
+                OutlinedButton(onClick = { ReduxPkgInstaller.cancel() }, shape = RoundedCornerShape(50)) {
                     Icon(Icons.Rounded.Stop, null, Modifier.size(18.dp))
                 }
             }

@@ -215,12 +215,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         super.onCreate(savedInstanceState);
 
-        com.termux.redux.ReduxPrefs.INSTANCE.load(this);
-        if (!com.termux.redux.ReduxPrefs.INSTANCE.getSetupCompleted()) {
-            startActivity(new Intent(this, com.termux.redux.ReduxSetupActivity.class));
-            finish();
-            return;
-        }
+        // Setup wizard launches after bootstrap finishes below.
 
         setContentView(R.layout.activity_termux);
         ReduxAppearanceHelper.apply(this);
@@ -408,6 +403,13 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         if (mTermuxService.isTermuxSessionsEmpty()) {
             if (mIsVisible) {
                 TermuxInstaller.setupBootstrapIfNeeded(TermuxActivity.this, () -> {
+                    com.termux.redux.ReduxDebPatcher.INSTANCE.applyStagedEtc(TermuxActivity.this);
+                    com.termux.redux.ReduxPrefs.INSTANCE.load(TermuxActivity.this);
+                    if (!com.termux.redux.ReduxPrefs.INSTANCE.getSetupCompleted()) {
+                        startActivity(new Intent(TermuxActivity.this, com.termux.redux.ReduxSetupActivity.class));
+                        finish();
+                        return;
+                    }
                     if (mTermuxService == null) return; // Activity might have been destroyed.
                     try {
                         boolean launchFailsafe = false;

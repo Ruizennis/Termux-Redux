@@ -91,13 +91,11 @@ exit 0
                     val payload = ByteArray(size.toInt())
                     if (size > 0) readFully(inp, payload)
                     if (size % 2L == 1L) inp.read()
-
                     val outBytes = if (name.startsWith("control.tar") || name.startsWith("data.tar")) {
                         val (patched, hits) = patchTarMember(name, payload)
                         totalHits += hits
                         patched
                     } else payload
-
                     val newHdr = hdr.copyOf()
                     val szStr = outBytes.size.toString().padEnd(10, ' ').encodeToByteArray()
                     szStr.copyInto(newHdr, 48, 0, 10)
@@ -108,87 +106,19 @@ exit 0
             }
         }
         if (totalHits > 0) {
-            tmp.renameTo(debFile)
+            if (!tmp.renameTo(debFile)) {
+                tmp.copyTo(debFile, overwrite = true)
+                tmp.delete()
+            }
+            appendLog(ctx, debLogFile(ctx), "PATCHED ${debFile.name}: $totalHits hit(s)", isDeb = true)
         } else {
             tmp.delete()
+            appendLog(ctx, debLogFile(ctx), "OK ${debFile.name}: 0 hits", isDeb = true)
         }
-        appendLog(ctx, debLogFile(ctx), "${debFile.name}: patched $totalHits occurrence(s)", isDeb = true)
         totalHits
     }.onFailure {
-        appendLog(ctx, debLogFile(ctx), "ERROR ${debFile.name}: ${it.message}", isDeb = true)
+        appendLog(ctx, debLogFile(ctx), "FAIL ${debFile.name}: ${it.message}", isDeb = true)
     }
-
-    private fun patchTarMember(name: String, compressed: ByteArray): Pair<ByteArray, Int> {
-        val raw = when {
-            name.endsWith(".gz") -> decompressCmd(compressed, "gzip", "-dc") ?: GZIPInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
-            name.endsWith(".xz") -> decompressCmd(compressed, "xz", "-dc") ?: throw IOException("xz missing for $name")
-            name.endsWith(".zst") -> decompressCmd(compressed, "zstd", "-dc") ?: throw IOException("zstd missing for $name")
-            else -> compressed
-        }
-        val hits = patchTarBytes(raw)
-        if (hits == 0) return compressed to 0
-        val out = when {
-            name.endsWith(".gz") -> ByteArrayOutputStream().also { baos -> GZIPOutputStream(baos).use { it.write(raw) } }.toByteArray()
-            name.endsWith(".xz") -> compressCmd(raw, "xz", "-c", "-1") ?: throw IOException("xz compress failed")
-            name.endsWith(".zst") -> compressCmd(raw, "zstd", "-c", "-1") ?: throw IOException("zstd compress failed")
-            else -> raw
-        }
-        return out to hits
-    }
-
-    private fun patchTarBytes(tar: ByteArray): Int {
-        var pos = 0; var hits = 0
-        while (pos + 512 <= tar.size) {
-            if ((pos until pos + 512).all { tar[it] == 0.toByte() }) break
-            val sizeStr = String(tar, pos + 124, 12, Charsets.US_ASCII).trim('\u0000', ' ')
-            val size = sizeStr.toLongOrNull(8) ?: 0L
-            val hHits = replaceInRange(tar, pos, 100) + replaceInRange(tar, pos + 157, 100) + replaceInRange(tar, pos + 345, 155)
-            if (hHits > 0) {
-                hits += hHits
-                recalcTarChecksum(tar, pos)
-            }
-            val dataStart = pos + 512
-            val dataEnd = (dataStart + size.toInt()).coerceAtMost(tar.size)
-            hits += replaceInRange(tar, dataStart, dataEnd - dataStart)
-            val padded = ((size + 511L) / 512L) * 512L
-            pos = dataStart + padded.toInt()
-        }
-        return hits
-    }
-
-    private fun replaceInRange(buf: ByteArray, start: Int, len: Int): Int {
-        var hits = 0; val end = start + len - OLD_PKG.size
-        var i = start
-        while (i <= end) {
-            var ok = true
-            for (j in OLD_PKG.indices) if (buf[i + j] != OLD_PKG[j]) { ok = false; break }
-            if (ok) { NEW_PKG.copyInto(buf, i); hits++; i += OLD_PKG.size } else i++
-        }
-        return hits
-    }
-
-    private fun recalcTarChecksum(tar: ByteArray, off: Int) {
-        for (i in 148 until 156) tar[off + i] = ' '.code.toByte()
-        var sum = 0L
-        for (i in 0 until 512) sum += (tar[off + i].toInt() and 0xFF)
-        val oct = java.lang.Long.toOctalString(sum).padStart(6, '0')
-        for (i in 0 until 6) tar[off + 148 + i] = oct[i].code.toByte()
-        tar[off + 154] = 0; tar[off + 155] = ' '.code.toByte()
-    }
-
-    private fun runTool(input: ByteArray, vararg cmd: String): ByteArray? = runCatching {
-        val bin = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin/${cmd[0]}")
-        if (!bin.exists()) return null
-        val pb = ProcessBuilder(listOf(bin.absolutePath) + cmd.drop(1))
-        pb.environment()["LD_LIBRARY_PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/lib"
-        val p = pb.start()
-        p.outputStream.use { it.write(input) }
-        val out = p.inputStream.readBytes()
-        if (p.waitFor() == 0) out else null
-    }.getOrNull()
-
-    private fun decompressCmd(data: ByteArray, bin: String, flag: String) = runTool(data, bin, flag)
-    private fun compressCmd(data: ByteArray, bin: String, vararg flags: String) = runTool(data, bin, *flags)
 
     private fun readFully(inp: InputStream, buf: ByteArray): Int {
         var off = 0
@@ -198,5 +128,77 @@ exit 0
             off += n
         }
         return off
+    }
+
+    private fun patchTarMember(name: String, payload: ByteArray): Pair<ByteArray, Int> {
+        val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+        val raw = when {
+            name.endsWith(".gz") -> GZIPInputStream(ByteArrayInputStream(payload)).use { it.readBytes() }
+            name.endsWith(".xz") -> runTool(listOf("$prefix/bin/xz", "-dc"), payload)
+            name.endsWith(".zst") -> runTool(listOf("$prefix/bin/zstd", "-dcq"), payload)
+            name.endsWith(".tar") -> payload
+            else -> return payload to 0
+        }
+        val hits = replaceInPlace(raw)
+        if (hits == 0) return payload to 0
+        val out = when {
+            name.endsWith(".gz") -> ByteArrayOutputStream().also { baos ->
+                GZIPOutputStream(baos).use { it.write(raw) }
+            }.toByteArray()
+            name.endsWith(".xz") -> runTool(listOf("$prefix/bin/xz", "-1", "-c"), raw)
+            name.endsWith(".zst") -> runTool(listOf("$prefix/bin/zstd", "-1", "-cq"), raw)
+            else -> raw
+        }
+        return out to hits
+    }
+
+    private fun replaceInPlace(buf: ByteArray): Int {
+        var hits = 0
+        var i = 0
+        val limit = buf.size - OLD_PKG.size
+        while (i <= limit) {
+            var match = true
+            for (j in OLD_PKG.indices) {
+                if (buf[i + j] != OLD_PKG[j]) { match = false; break }
+            }
+            if (match) {
+                NEW_PKG.copyInto(buf, i)
+                hits++
+                i += OLD_PKG.size
+            } else i++
+        }
+        return hits
+    }
+
+    private fun runTool(cmd: List<String>, input: ByteArray): ByteArray {
+        val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+        val pb = ProcessBuilder(cmd)
+        pb.environment().apply {
+            put("PREFIX", prefix)
+            put("LD_LIBRARY_PATH", "$prefix/lib")
+            put("PATH", "$prefix/bin:/system/bin")
+            put("TMPDIR", "$prefix/tmp")
+        }
+        val proc = pb.start()
+        val errBuf = ByteArrayOutputStream()
+        val stdinThread = Thread {
+            runCatching { proc.outputStream.use { it.write(input) } }
+        }.apply { isDaemon = true; start() }
+        val errThread = Thread {
+            runCatching { proc.errorStream.copyTo(errBuf) }
+        }.apply { isDaemon = true; start() }
+        val out = proc.inputStream.readBytes()
+        val finished = proc.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+        if (!finished) {
+            proc.destroyForcibly()
+            throw IOException("Timed out running ${cmd.first()}")
+        }
+        stdinThread.join(1000)
+        errThread.join(1000)
+        if (proc.exitValue() != 0) {
+            val err = errBuf.toString(Charsets.UTF_8.name()).trim()
+            throw IOException("${cmd.first()} exited ${proc.exitValue()}: $err")
+        }
+        return out
     }
 }
