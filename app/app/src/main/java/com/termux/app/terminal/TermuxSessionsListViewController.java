@@ -61,7 +61,7 @@ public class TermuxSessionsListViewController extends ArrayAdapter<TermuxSession
 
         if (shouldEnableDarkTheme) {
             sessionTitleView.setBackground(
-                ContextCompat.getDrawable(mActivity, R.drawable.session_background_black_selected)
+                ContextCompat.getDrawable(mActivity, R.drawable.redux_session_row_dark)
             );
         }
 

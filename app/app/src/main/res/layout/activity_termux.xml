@@ -49,66 +49,17 @@
                 android:scrollbars="vertical"
                 tools:ignore="UnusedAttribute" />
 
-            <LinearLayout
-                android:id="@+id/left_drawer"
-                android:layout_width="240dp"
-                android:layout_height="match_parent"
-                android:layout_gravity="start"
-                android:choiceMode="singleChoice"
-                android:divider="@android:color/transparent"
-                android:dividerHeight="0dp"
-                android:descendantFocusability="blocksDescendants"
-                android:orientation="vertical"
-                android:background="?attr/termuxActivityDrawerBackground">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-                    <ImageButton
-                        android:id="@+id/settings_button"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:src="@drawable/ic_settings"
-                        android:background="@null"
-                        android:contentDescription="@string/action_open_settings"
-                        app:tint="?attr/termuxActivityDrawerImageTint" />
-                </LinearLayout>
-
-                <ListView
-                    android:id="@+id/terminal_sessions_list"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_gravity="top"
-                    android:layout_weight="1"
-                    android:choiceMode="singleChoice"
-                    android:longClickable="true" />
-
-                <LinearLayout
-                    style="?android:attr/buttonBarStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/toggle_keyboard_button"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/action_toggle_soft_keyboard" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/new_session_button"
-                        style="?android:attr/buttonBarButtonStyle"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="@string/action_new_session" />
-                </LinearLayout>
-            </LinearLayout>
-
-        </androidx.drawerlayout.widget.DrawerLayout>
+            <LinearLayout android:id="@+id/left_drawer" android:layout_width="260dp" android:layout_height="match_parent" android:layout_gravity="start" android:choiceMode="singleChoice" android:descendantFocusability="blocksDescendants" android:orientation="vertical" android:paddingHorizontal="12dp" android:paddingTop="14dp" android:paddingBottom="12dp" android:background="@drawable/redux_drawer_bg">
+<LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="6dp" android:paddingEnd="2dp">
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Redux" android:textColor="#D9FFFFFF" android:textSize="15sp" android:textStyle="bold"/>
+<ImageButton android:id="@+id/settings_button" android:layout_width="40dp" android:layout_height="40dp" android:padding="8dp" android:src="@drawable/ic_settings" android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/action_open_settings" app:tint="?attr/termuxActivityDrawerImageTint"/>
+</LinearLayout>
+<ListView android:id="@+id/terminal_sessions_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:choiceMode="singleChoice" android:clipToPadding="false" android:divider="@android:color/transparent" android:dividerHeight="6dp" android:listSelector="@android:color/transparent" android:longClickable="true" android:paddingTop="8dp" android:paddingBottom="8dp"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp">
+<com.google.android.material.button.MaterialButton android:id="@+id/toggle_keyboard_button" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginEnd="6dp" android:insetTop="0dp" android:insetBottom="0dp" android:maxLines="1" android:text="Keyboard" android:textAllCaps="false" android:textColor="#E6FFFFFF" android:textSize="13sp" app:backgroundTint="#1FFFFFFF" app:cornerRadius="12dp" app:strokeColor="#26FFFFFF" app:strokeWidth="1dp"/>
+<com.google.android.material.button.MaterialButton android:id="@+id/new_session_button" android:layout_width="0dp" android:layout_height="44dp" android:layout_weight="1" android:layout_marginStart="6dp" android:insetTop="0dp" android:insetBottom="0dp" android:maxLines="1" android:text="New" android:textAllCaps="false" android:textColor="#FFFFFFFF" android:textSize="13sp" app:backgroundTint="#33FFFFFF" app:cornerRadius="12dp"/>
+</LinearLayout></LinearLayout>
+</androidx.drawerlayout.widget.DrawerLayout>
 
         <androidx.viewpager.widget.ViewPager
             android:id="@+id/terminal_toolbar_view_pager"
