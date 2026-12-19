@@ -30,7 +30,7 @@ object ReduxIconManager {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             }
             pm.setComponentEnabledSetting(
-                ComponentName(pkg, pkg + opt.aliasSuffix),
+                ComponentName(pkg, "com.termux" + opt.aliasSuffix),
                 state,
                 PackageManager.DONT_KILL_APP,
             )

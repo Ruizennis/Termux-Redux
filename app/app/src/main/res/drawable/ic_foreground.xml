@@ -6,7 +6,7 @@
 
     <!-- Keep in sync with non-adaptive ic_launcher.xml -->
     <path
-        android:fillColor="#00E5FF"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M34,38
                           h6
                           l12,16
@@ -17,7 +17,7 @@
         />
 
     <path
-        android:fillColor="#00E5FF"
+        android:fillColor="#FFFFFFFF"
         android:pathData="M56,66
                           h18
                           v4

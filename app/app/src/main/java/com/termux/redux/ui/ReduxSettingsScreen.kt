@@ -79,6 +79,30 @@ fun ReduxSettingsScreen(
     var updateStatus by remember { mutableStateOf("Checks latest successful workflow artifact") }
     var checkingUpdates by remember { mutableStateOf(false) }
 
+    val fontPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    val dir = File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH).apply { mkdirs() }
+                    val out = File(dir, "font.ttf")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(out).use { output -> input.copyTo(output) }
+                    }
+                    context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Custom font applied", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Font error: ${it.message}", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
     var showColorDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showSetupWizard by remember { mutableStateOf(false) }
@@ -268,9 +292,20 @@ fun ReduxSettingsScreen(
                 ActionRow(
                     icon = Icons.Rounded.ColorLens,
                     title = "Color scheme",
-                    subtitle = "Choose from built-in themes",
+                    subtitle = "Search and preview built-in themes",
                     onClick = { showColorDialog = true },
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "colors.properties").delete()
+                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                        Toast.makeText(context, "Color scheme reset to default", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset colors")
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 ActionRow(
                     icon = Icons.Rounded.FontDownload,
@@ -278,10 +313,29 @@ fun ReduxSettingsScreen(
                     subtitle = "Choose from bundled fonts",
                     onClick = { showFontDialog = true },
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")) },
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Upload font")
+                    }
+                    TextButton(onClick = {
+                        File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "font.ttf").delete()
+                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                        Toast.makeText(context, "Font reset to default", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset font")
+                    }
+                }
             }
 
-            // --- Background & Border Card (terminal only) ---
-            ReduxCard(title = "Background & Border (Terminal)") {
+            // --- Background Card (terminal only) ---
+            ReduxCard(title = "Background (Terminal)") {
                 SwitchRow(
                     icon = Icons.Rounded.Wallpaper,
                     title = "Translucent wallpaper mode",
@@ -326,28 +380,6 @@ fun ReduxSettingsScreen(
                         bgBlurDp = it
                         ReduxPrefs.save(context) { putFloat("bg_blur_dp", it) }
                     }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                OutlinedTextField(
-                    value = borderColorHex,
-                    onValueChange = {
-                        borderColorHex = it
-                        if (runCatching { AndroidColor.parseColor(it) }.isSuccess) {
-                            ReduxPrefs.save(context) { putString("border_color_hex", it) }
-                        }
-                    },
-                    label = { Text("Border color (hex, e.g. #0E637B)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                )
-                SliderRow("Border opacity", borderAlpha, 0f..1f, "${(borderAlpha * 100).toInt()}%") {
-                    borderAlpha = it
-                    ReduxPrefs.save(context) { putFloat("border_alpha", it) }
-                }
-                SliderRow("Border thickness", borderThicknessDp, 0f..12f, "${borderThicknessDp.toInt()} dp") {
-                    borderThicknessDp = it
-                    ReduxPrefs.save(context) { putFloat("border_thickness_dp", it) }
                 }
             }
 

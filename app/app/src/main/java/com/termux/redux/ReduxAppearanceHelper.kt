@@ -121,28 +121,8 @@ object ReduxAppearanceHelper {
         if (ReduxPrefs.hideNavBar) controller.hide(WindowInsetsCompat.Type.navigationBars())
         else controller.show(WindowInsetsCompat.Type.navigationBars())
 
-        // Custom border overlay
-        if (borderView != null) {
-            if (ReduxPrefs.borderThicknessDp > 0f && ReduxPrefs.borderAlpha > 0f) {
-                val rawColor = runCatching { Color.parseColor(ReduxPrefs.borderColorHex) }.getOrDefault(0xFF0E637B.toInt())
-                val a = (ReduxPrefs.borderAlpha * 255).toInt().coerceIn(0, 255)
-                val borderColor = Color.argb(a, Color.red(rawColor), Color.green(rawColor), Color.blue(rawColor))
-                val strokePx = TypedValue.applyDimension(
-                    TypedValue.COMPLEX_UNIT_DIP,
-                    ReduxPrefs.borderThicknessDp,
-                    activity.resources.displayMetrics,
-                ).toInt().coerceAtLeast(1)
-                borderView.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(Color.TRANSPARENT)
-                    setStroke(strokePx, borderColor)
-                }
-                borderView.visibility = View.VISIBLE
-                borderView.bringToFront()
-            } else {
-                borderView.visibility = View.GONE
-            }
-        }
+        // Border overlay disabled
+        borderView?.visibility = View.GONE
     }
 
     private fun decodeSampled(path: String, reqW: Int, reqH: Int): Bitmap? {
