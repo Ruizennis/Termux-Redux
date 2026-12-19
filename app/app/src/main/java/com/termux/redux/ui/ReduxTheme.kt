@@ -6,43 +6,38 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.termux.redux.ReduxPrefs
 
 val AccentPresets: List<Pair<String, Color>> = listOf(
-    "teal" to Color(0xFF0E637B),
-    "indigo" to Color(0xFF3F51B5),
-    "emerald" to Color(0xFF0F766E),
-    "amber" to Color(0xFFB45309),
-    "rose" to Color(0xFFBE123C),
-    "slate" to Color(0xFF475569),
+    "teal" to Color(0xFF0E637B), "indigo" to Color(0xFF3F51B5),
+    "emerald" to Color(0xFF0F766E), "amber" to Color(0xFFB45309),
+    "rose" to Color(0xFFBE123C), "slate" to Color(0xFF475569),
 )
 
-private fun presetColor(key: String): Color =
-    AccentPresets.firstOrNull { it.first == key }?.second ?: Color(0xFF0E637B)
+private fun presetColor(key: String) = AccentPresets.firstOrNull { it.first == key }?.second ?: Color(0xFF0E637B)
 
-private fun buildLightScheme(accent: Color): ColorScheme = lightColorScheme(
-    primary = accent, onPrimary = Color.White,
-    primaryContainer = accent.copy(alpha = 0.16f), onPrimaryContainer = accent,
-    secondary = accent, surface = Color(0xFFF6F9FC),
-    surfaceVariant = Color(0xFFE8EEF3), background = Color(0xFFF8FAFC),
+private fun buildLight(a: Color) = lightColorScheme(
+    primary = a, onPrimary = Color.White, primaryContainer = a.copy(alpha = 0.16f), onPrimaryContainer = a,
+    secondary = a, surface = Color(0xFFF6F9FC), surfaceVariant = Color(0xFFE8EEF3), background = Color(0xFFF8FAFC),
 )
 
-private fun buildDarkScheme(accent: Color): ColorScheme = darkColorScheme(
-    primary = accent, onPrimary = Color.Black,
-    primaryContainer = accent.copy(alpha = 0.28f), onPrimaryContainer = Color.White,
-    secondary = accent, surface = Color(0xFF12161B),
-    surfaceVariant = Color(0xFF1D242C), background = Color(0xFF0E1216),
+private fun buildDark(a: Color) = darkColorScheme(
+    primary = a, onPrimary = Color.Black, primaryContainer = a.copy(alpha = 0.28f), onPrimaryContainer = Color.White,
+    secondary = a, surface = Color(0xFF12161B), surfaceVariant = Color(0xFF1D242C), background = Color(0xFF0E1216),
 )
 
-private fun ColorScheme.toOled(): ColorScheme = copy(
-    background = Color.Black,
-    surface = Color.Black,
-    surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF050505),
-    surfaceContainer = Color(0xFF0A0A0A),
-    surfaceContainerHigh = Color(0xFF121212),
-    surfaceContainerHighest = Color(0xFF1A1A1A),
-    surfaceVariant = Color(0xFF121212),
-    outlineVariant = Color(0xFF262626),
+private fun ColorScheme.toOledDark() = copy(
+    background = Color.Black, surface = Color.Black,
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF050505),
+    surfaceContainer = Color(0xFF0A0A0A), surfaceContainerHigh = Color(0xFF121212),
+    surfaceContainerHighest = Color(0xFF1A1A1A), surfaceVariant = Color(0xFF121212), outlineVariant = Color(0xFF262626),
+)
+
+private fun ColorScheme.toOledLight() = copy(
+    background = Color.White, surface = Color.White,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFAFA),
+    surfaceContainer = Color(0xFFF5F5F5), surfaceContainerHigh = Color(0xFFEEEEEE),
+    surfaceContainerHighest = Color(0xFFE6E6E6), surfaceVariant = Color(0xFFF2F2F2), outlineVariant = Color(0xFFE0E0E0),
 )
 
 @Composable
@@ -50,11 +45,13 @@ fun ReduxTheme(
     themeMode: String = "system",
     useDynamicColors: Boolean = true,
     accentPreset: String = "teal",
+    useOled: Boolean = ReduxPrefs.useOled,
     content: @Composable () -> Unit,
 ) {
-    val isOled = themeMode == "oled"
-    val darkTheme = when (themeMode) {
-        "dark", "oled" -> true
+    val effectiveMode = if (themeMode == "oled") "dark" else themeMode
+    val oled = useOled || themeMode == "oled"
+    val darkTheme = when (effectiveMode) {
+        "dark" -> true
         "light" -> false
         else -> isSystemInDarkTheme()
     }
@@ -62,8 +59,13 @@ fun ReduxTheme(
     val base = if (useDynamicColors && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
-        val accent = presetColor(accentPreset)
-        if (darkTheme) buildDarkScheme(accent) else buildLightScheme(accent)
+        val a = presetColor(accentPreset)
+        if (darkTheme) buildDark(a) else buildLight(a)
     }
-    MaterialTheme(colorScheme = if (isOled) base.toOled() else base, content = content)
+    val finalScheme = when {
+        oled && darkTheme -> base.toOledDark()
+        oled && !darkTheme -> base.toOledLight()
+        else -> base
+    }
+    MaterialTheme(colorScheme = finalScheme, content = content)
 }

@@ -10,6 +10,7 @@ object ReduxPrefs {
         context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
     var themeMode: String = "system"
+    var useOled: Boolean = false
     var useDynamicColors: Boolean = true
     var accentPreset: String = "teal"
 
@@ -35,6 +36,7 @@ object ReduxPrefs {
     fun load(context: Context) {
         val p = prefs(context)
         themeMode = p.getString("theme_mode", "system") ?: "system"
+        useOled = p.getBoolean("use_oled", false)
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)
         accentPreset = p.getString("accent_preset", "teal") ?: "teal"
         bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", true)

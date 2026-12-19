@@ -6,7 +6,6 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
-import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageButton
 import android.widget.TextView
@@ -17,8 +16,9 @@ object ReduxDrawerTheme {
     @JvmStatic
     fun isDark(activity: Activity): Boolean {
         ReduxPrefs.load(activity)
-        return when (ReduxPrefs.themeMode) {
-            "dark", "oled" -> true
+        val m = if (ReduxPrefs.themeMode == "oled") "dark" else ReduxPrefs.themeMode
+        return when (m) {
+            "dark" -> true
             "light" -> false
             else -> (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
@@ -27,35 +27,64 @@ object ReduxDrawerTheme {
     @JvmStatic
     fun apply(activity: Activity) {
         ReduxPrefs.load(activity)
-        val isOled = ReduxPrefs.themeMode == "oled"
+        val oled = ReduxPrefs.useOled || ReduxPrefs.themeMode == "oled"
         val dark = isDark(activity)
+        val dm = activity.resources.displayMetrics
+        val r24 = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24f, dm)
+        val r12 = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 12f, dm)
+        val px1 = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1f, dm).toInt()
+
         val bg = when {
-            isOled -> Color.BLACK
+            oled && dark -> Color.BLACK
+            oled -> Color.WHITE
             dark -> Color.parseColor("#12161B")
             else -> Color.parseColor("#F6F9FC")
         }
-        val stroke = if (isOled) Color.parseColor("#26FFFFFF") else if (dark) Color.parseColor("#1FFFFFFF") else Color.parseColor("#1F000000")
-        val text = if (dark) Color.parseColor("#E6FFFFFF") else Color.parseColor("#111827")
-        val btnBg = if (isOled) Color.parseColor("#141414") else if (dark) Color.parseColor("#1FFFFFFF") else Color.parseColor("#14000000")
-        val r = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 24f, activity.resources.displayMetrics)
+        val stroke = when {
+            oled && dark -> Color.parseColor("#2A2A2A")
+            oled -> Color.parseColor("#E0E0E0")
+            dark -> Color.parseColor("#262D36")
+            else -> Color.parseColor("#D8E0E8")
+        }
+        val text = if (dark) Color.parseColor("#EDEDED") else Color.parseColor("#111827")
+        val kbBg = when {
+            oled && dark -> Color.parseColor("#141414")
+            oled -> Color.parseColor("#F2F2F2")
+            dark -> Color.parseColor("#1E242C")
+            else -> Color.parseColor("#E7EDF3")
+        }
+        val newBg = when {
+            oled && dark -> Color.parseColor("#262626")
+            oled -> Color.parseColor("#E0E0E0")
+            dark -> Color.parseColor("#2D3642")
+            else -> Color.parseColor("#D5DEE8")
+        }
+
         val drawer = activity.findViewById<ViewGroup>(R.id.left_drawer) ?: return
         drawer.background = GradientDrawable().apply {
             setColor(bg)
-            cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
-            setStroke(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1f, activity.resources.displayMetrics).toInt(), stroke)
+            cornerRadii = floatArrayOf(0f, 0f, r24, r24, r24, r24, 0f, 0f)
+            setStroke(px1, stroke)
         }
-        (drawer.getChildAt(0) as? ViewGroup)?.let { header ->
-            (header.getChildAt(0) as? TextView)?.setTextColor(text)
+        (drawer.getChildAt(0) as? ViewGroup)?.let { h ->
+            (h.getChildAt(0) as? TextView)?.setTextColor(text)
         }
         activity.findViewById<ImageButton>(R.id.settings_button)?.imageTintList = ColorStateList.valueOf(text)
-        activity.findViewById<MaterialButton>(R.id.toggle_keyboard_button)?.apply {
-            setTextColor(text)
-            backgroundTintList = ColorStateList.valueOf(btnBg)
-            strokeColor = ColorStateList.valueOf(stroke)
+
+        fun styleBtn(id: Int, fill: Int, border: Int?) {
+            activity.findViewById<MaterialButton>(id)?.apply {
+                elevation = 0f
+                stateListAnimator = null
+                setTextColor(text)
+                backgroundTintList = null
+                background = GradientDrawable().apply {
+                    setColor(fill)
+                    cornerRadius = r12
+                    if (border != null) setStroke(px1, border)
+                }
+            }
         }
-        activity.findViewById<MaterialButton>(R.id.new_session_button)?.apply {
-            setTextColor(if (dark) Color.WHITE else Color.parseColor("#111827"))
-            backgroundTintList = ColorStateList.valueOf(if (isOled) Color.parseColor("#262626") else if (dark) Color.parseColor("#33FFFFFF") else Color.parseColor("#24000000"))
-        }
+        styleBtn(R.id.toggle_keyboard_button, kbBg, stroke)
+        styleBtn(R.id.new_session_button, newBg, null)
     }
 }

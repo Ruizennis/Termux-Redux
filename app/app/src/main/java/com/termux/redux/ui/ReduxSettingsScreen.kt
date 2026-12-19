@@ -56,7 +56,8 @@ fun ReduxSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var themeMode by remember { mutableStateOf(ReduxPrefs.themeMode) }
+    var themeMode by remember { mutableStateOf(if (ReduxPrefs.themeMode == "oled") "dark" else ReduxPrefs.themeMode) }
+    var useOled by remember { mutableStateOf(ReduxPrefs.useOled || ReduxPrefs.themeMode == "oled") }
     var useDynamicColors by remember { mutableStateOf(ReduxPrefs.useDynamicColors) }
     var accentPreset by remember { mutableStateOf(ReduxPrefs.accentPreset) }
 
@@ -206,7 +207,7 @@ fun ReduxSettingsScreen(
             ReduxCard(title = "Display & Material You") {
                 Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("system" to "System", "light" to "Light", "dark" to "Dark", "oled" to "OLED").forEach { (key, label) ->
+                    listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
                         FilterChip(
                             selected = themeMode == key,
                             onClick = {
@@ -218,6 +219,16 @@ fun ReduxSettingsScreen(
                         )
                     }
                 }
+                SwitchRow(
+                    title = "Pure black / OLED",
+                    subtitle = "True black in dark mode, pure white in light mode",
+                    checked = useOled,
+                    onCheckedChange = {
+                        useOled = it
+                        ReduxPrefs.save(context) { putBoolean("use_oled", it) }
+                        onThemeChanged(themeMode, useDynamicColors, accentPreset)
+                    },
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SwitchRow(
                         icon = Icons.Rounded.Palette,
