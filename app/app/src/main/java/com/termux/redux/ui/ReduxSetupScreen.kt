@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.termux.redux.ReduxPrefs
 import com.termux.shared.termux.TermuxConstants
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -49,6 +50,8 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
     var statusText by remember { mutableStateOf("") }
     var importedCount by remember { mutableIntStateOf(0) }
     var hasPkgList by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmCountdown by remember { mutableIntStateOf(0) }
 
     val exportCmd = if (includePrefix) EXPORT_CMD_FULL else EXPORT_CMD_HOME
 
@@ -56,7 +59,34 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null && !importing) {
-            importing = true
+            pendingImportUri = uri
+            confirmCountdown = 2
+        }
+    }
+
+    LaunchedEffect(pendingImportUri) {
+        if (pendingImportUri != null) {
+            confirmCountdown = 2
+            while (confirmCountdown > 0) {
+                delay(1000)
+                confirmCountdown--
+            }
+        }
+    }
+
+    if (pendingImportUri != null) {
+        AlertDialog(
+            onDismissRequest = { pendingImportUri = null },
+            title = { Text("Replace terminal data?") },
+            text = { Text("This deletes home/, usr/etc/apt/, and usr/etc/termux/ (keeps bootstrap usr/bin intact), then imports your backup.") },
+            dismissButton = { TextButton(onClick = { pendingImportUri = null }) { Text("Cancel") } },
+            confirmButton = {
+                Button(
+                    enabled = confirmCountdown == 0,
+                    onClick = {
+                        val uri = pendingImportUri ?: return@Button
+                        pendingImportUri = null
+                        importing = true
             statusText = "Importing archive..."
             importedCount = 0
             scope.launch {
@@ -68,8 +98,13 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
                 statusText = result
                 hasPkgList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").exists()
                 ReduxPrefs.save(context) { putBoolean("setup_completed", true) }
+                        }
+                    }
+                ) {
+                    Text(if (confirmCountdown > 0) "Wipe & import ($confirmCountdown)" else "Wipe & import")
+                }
             }
-        }
+        )
     }
 
     Surface(

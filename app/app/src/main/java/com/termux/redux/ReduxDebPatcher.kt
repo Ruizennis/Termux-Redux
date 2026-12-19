@@ -9,6 +9,24 @@ import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 object ReduxDebPatcher {
+    /** Moves usr/etc/{apt,termux} staged during setup into usr/etc once bootstrap finishes. */
+    fun applyStagedEtc(ctx: Context) {
+        val filesDir = File(TermuxConstants.TERMUX_FILES_DIR_PATH)
+        val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+        if (!File(prefix, "bin/bash").exists()) return
+        val staged = File(filesDir, ".redux_staged_etc")
+        if (!staged.exists()) return
+        runCatching {
+            staged.listFiles()?.forEach { sub ->
+                val dest = File(prefix, "etc/${sub.name}")
+                dest.deleteRecursively()
+                sub.copyRecursively(dest, overwrite = true)
+            }
+            staged.deleteRecursively()
+            appendLog(ctx, setupLogFile(ctx), "Applied staged usr/etc configs after bootstrap.")
+        }
+    }
+
     private val OLD_PKG = "/data/data/com.termux".encodeToByteArray()
     private val NEW_PKG = "/data/data/com.reduxD".encodeToByteArray()
     private val AR_MAGIC = "!<arch>\n".encodeToByteArray()
@@ -34,6 +52,7 @@ object ReduxDebPatcher {
     /** Installs an apt DPkg::Pre-Install-Pkgs hook that survives dpkg upgrades. */
     fun ensureAptHook(ctx: Context) {
         val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+        if (!File(prefix, "bin/dpkg").exists() || !File(prefix, "bin/bash").exists()) return
         val hookScript = File(prefix, "bin/redux-deb-hook")
         hookScript.parentFile?.mkdirs()
         hookScript.writeText("""#!$prefix/bin/sh

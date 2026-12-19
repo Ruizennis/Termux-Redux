@@ -15,7 +15,10 @@ object ReduxDebSocketServer {
     fun start(context: Context) {
         if (!started.compareAndSet(false, true)) return
         val appCtx = context.applicationContext
-        runCatching { ReduxDebPatcher.ensureAptHook(appCtx) }
+        runCatching {
+            ReduxDebPatcher.applyStagedEtc(appCtx)
+            ReduxDebPatcher.ensureAptHook(appCtx)
+        }
         thread(isDaemon = true, name = "ReduxDebPatcherSocket") {
             runCatching {
                 LocalServerSocket(SOCKET_NAME).use { server ->
