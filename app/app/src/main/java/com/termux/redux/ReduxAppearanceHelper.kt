@@ -22,6 +22,17 @@ import java.io.File
 
 object ReduxAppearanceHelper {
     @JvmStatic
+    fun applyWindowOnly(activity: Activity) {
+        ReduxPrefs.load(activity)
+        val hasImage = ReduxPrefs.bgImagePath.isNotEmpty() && File(ReduxPrefs.bgImagePath).exists()
+        if (ReduxPrefs.bgWallpaperMode && !hasImage) {
+            activity.window.setFormat(PixelFormat.TRANSLUCENT)
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            activity.window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        }
+    }
+
+    @JvmStatic
     fun apply(activity: Activity) {
         ReduxPrefs.load(activity)
 

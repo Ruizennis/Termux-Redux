@@ -210,8 +210,16 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         reloadProperties();
 
         setActivityTheme();
+        ReduxAppearanceHelper.applyWindowOnly(this);
 
         super.onCreate(savedInstanceState);
+
+        com.termux.redux.ReduxPrefs.INSTANCE.load(this);
+        if (!com.termux.redux.ReduxPrefs.INSTANCE.getSetupCompleted()) {
+            startActivity(new Intent(this, com.termux.redux.ReduxSetupActivity.class));
+            finish();
+            return;
+        }
 
         setContentView(R.layout.activity_termux);
         ReduxAppearanceHelper.apply(this);

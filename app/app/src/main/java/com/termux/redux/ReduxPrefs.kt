@@ -13,7 +13,7 @@ object ReduxPrefs {
     var useDynamicColors: Boolean = true
     var accentPreset: String = "teal"
 
-    var bgWallpaperMode: Boolean = false
+    var bgWallpaperMode: Boolean = true
     var bgImagePath: String = ""
     var bgOpacity: Float = 0.85f
     var bgDim: Float = 0.35f
@@ -37,7 +37,7 @@ object ReduxPrefs {
         themeMode = p.getString("theme_mode", "system") ?: "system"
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)
         accentPreset = p.getString("accent_preset", "teal") ?: "teal"
-        bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", false)
+        bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", true)
         bgImagePath = p.getString("bg_image_path", "") ?: ""
         bgOpacity = p.getFloat("bg_opacity", 0.85f)
         bgDim = p.getFloat("bg_dim", 0.35f)
