@@ -72,6 +72,17 @@ fun ReduxPkgInstallerCard() {
         }
     }
 
+
+    suspend fun patchCachedDebs() = withContext(Dispatchers.IO) {
+        val archDir = File("/data/data/${context.packageName}/cache/apt/archives")
+        archDir.listFiles { f -> f.isFile && f.name.endsWith(".deb") }?.forEach { deb ->
+            val res = ReduxDebPatcher.patchDeb(context, deb)
+            if (res.isFailure) {
+                withContext(Dispatchers.Main) { appendLog("PATCH ERR ${deb.name}: ${res.exceptionOrNull()?.message}") }
+            }
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(
@@ -87,13 +98,21 @@ fun ReduxPkgInstallerCard() {
                             ReduxDebPatcher.ensureAptHook(context)
                             status = "Updating package lists..."
                             runApt(listOf("update", "-y"))
+                            status = "Downloading base upgrades..."
+                            runApt(listOf("upgrade", "-y", "-d", "-o", "Dpkg::Options::=--force-confold"))
+                            status = "Patching base .debs..."
+                            patchCachedDebs()
                             status = "Upgrading base packages..."
-                            runApt(listOf("upgrade", "-y", "-o", "Dpkg::Options::=--force-confold"))
+                            runApt(listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold"))
                             val failed = mutableListOf<String>()
-                            pkgs.forEachIndexed { idx, pkg ->
+                            val ordered = pkgs.sortedBy { if (it == "tur-repo" || it == "glibc-repo") 0 else 1 }
+                            ordered.forEachIndexed { idx, pkg ->
                                 status = "Installing (${idx + 1}/${pkgs.size}): $pkg"
                                 progress = (idx + 1f) / pkgs.size.coerceAtLeast(1)
-                                if (runApt(listOf("install", "-y", pkg)) != 0) failed.add(pkg)
+                                runApt(listOf("install", "-y", "-d", pkg))
+                                patchCachedDebs()
+                                if (runApt(listOf("install", "-y", "--no-download", pkg)) != 0) failed.add(pkg)
+                                if (pkg == "tur-repo" || pkg == "glibc-repo") runApt(listOf("update", "-y"))
                             }
                             skipped = failed; done = true
                             status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."

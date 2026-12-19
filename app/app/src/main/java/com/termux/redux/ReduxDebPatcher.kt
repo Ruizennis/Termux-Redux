@@ -58,7 +58,11 @@ object ReduxDebPatcher {
         hookScript.writeText("""#!$prefix/bin/sh
 while IFS= read -r deb; do
     [ -f "${'$'}deb" ] || continue
-    printf '%s\n' "${'$'}deb" | $prefix/bin/nc -U -w 5 @com.reduxD.debpatch 2>/dev/null || true
+    if [ -x "$prefix/bin/nc" ]; then
+        printf '%s\n' "${'$'}deb" | $prefix/bin/nc -U -w 5 @com.reduxD.debpatch >/dev/null 2>&1 || true
+    elif [ -x "$prefix/bin/python3" ]; then
+        $prefix/bin/python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect("\0com.reduxD.debpatch");s.sendall((sys.argv[1]+"\n").encode());s.recv(64);s.close()' "${'$'}deb" >/dev/null 2>&1 || true
+    fi
 done
 exit 0
 """)
