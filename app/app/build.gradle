@@ -43,7 +43,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.redux.termux.app"
+        applicationId "com.reduxD"
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
         versionCode 118
@@ -54,7 +54,7 @@ android {
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.redux.termux.app"
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.reduxD"
         manifestPlaceholders.TERMUX_APP_NAME = "Termux Redux"
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
@@ -265,11 +265,18 @@ task downloadBootstraps() {
     }
 }
 
+task patchBootstrap(type: Exec) {
+    dependsOn downloadBootstraps
+    commandLine 'python3', "${rootProject.projectDir}/../scripts/patch_bootstrap.py",
+        "${projectDir}/src/main/cpp/bootstrap-aarch64.zip",
+        android.defaultConfig.applicationId
+}
+
 afterEvaluate {
     android.applicationVariants.all { variant ->
         variant.javaCompileProvider.get().dependsOn(downloadBootstraps)
     }
     tasks.matching { it.name.startsWith('buildNdkBuild') }.configureEach {
-        dependsOn(downloadBootstraps)
+        dependsOn(patchBootstrap)
     }
 }
