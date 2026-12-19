@@ -125,7 +125,7 @@ object ReduxPkgInstaller {
                 runApt(app, listOf("upgrade", "-y", "-d", "-o", "Dpkg::Options::=--force-confold") + netOpts)
                 patchCachedDebs(app, "base")
                 withContext(Dispatchers.Main) { status = "Upgrading base packages..." }
-                runApt(app, listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold"))
+                runApt(app, listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io"))
 
                 val repoPkgs = pkgs.filter { it == "tur-repo" || it == "glibc-repo" }
                 val restPkgs = pkgs.filter { it != "tur-repo" && it != "glibc-repo" }
@@ -149,7 +149,7 @@ object ReduxPkgInstaller {
                     val dlCode = runApt(app, listOf("install", "-y", "-d") + netOpts + chunk)
                     if (dlCode == 0) {
                         patchCachedDebs(app, "batch")
-                        val instCode = runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold") + chunk)
+                        val instCode = runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + chunk)
                         if (instCode == 0) {
                             completed += chunk.size
                             withContext(Dispatchers.Main) { progress = completed.toFloat() / total }
@@ -163,7 +163,7 @@ object ReduxPkgInstaller {
                         }
                         runApt(app, listOf("install", "-y", "-d") + netOpts + pkg)
                         patchCachedDebs(app, pkg)
-                        if (runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", pkg)) != 0) {
+                        if (runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io", pkg)) != 0) {
                             failed.add(pkg)
                         }
                         completed++

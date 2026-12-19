@@ -2750,6 +2750,11 @@ public final class TerminalEmulator {
      *
      * The `bellOrStringTerminator` defines whether `OSC` command terminated with a `BEL` or `ST`.
      */
+    public interface NotificationHandler {
+        void onNotify(String title, String body);
+    }
+    public static volatile NotificationHandler sNotificationHandler;
+
     private void doOsc(String bellOrStringTerminator) {
         int value = -1;
         String textParameter = "";
@@ -2846,6 +2851,19 @@ public final class TerminalEmulator {
                             // Ignore.
                         }
                     }
+                }
+                break;
+            case 9: // iTerm2 / ConEmu notification: OSC 9;body ST
+                if (sNotificationHandler != null && !textParameter.isEmpty() && !textParameter.startsWith("4;")) {
+                    sNotificationHandler.onNotify("Redux", textParameter);
+                }
+                break;
+            case 777: // rxvt/WezTerm/kitty notification: OSC 777;notify;title;body ST
+                if (sNotificationHandler != null && textParameter.startsWith("notify;")) {
+                    String[] parts = textParameter.split(";", 3);
+                    String nTitle = parts.length > 1 && !parts[1].isEmpty() ? parts[1] : "Redux";
+                    String nBody = parts.length > 2 ? parts[2] : "";
+                    sNotificationHandler.onNotify(nTitle, nBody);
                 }
                 break;
             case 52: // Manipulate Selection Data. Skip the optional first selection parameter(s).
