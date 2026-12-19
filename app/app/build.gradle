@@ -81,6 +81,15 @@ android {
     }
 
     signingConfigs {
+        release {
+            def ksPath = System.getenv("RELEASE_KEYSTORE_PATH")
+            if (ksPath && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
         debug {
             if (file('testkey_untrusted.jks').exists()) {
                 storeFile file('testkey_untrusted.jks')
@@ -93,7 +102,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            signingConfig (System.getenv("RELEASE_KEYSTORE_PATH") ? signingConfigs.release : signingConfigs.debug)
             minifyEnabled true
             shrinkResources false // Reproducible builds
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
