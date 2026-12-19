@@ -27,13 +27,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
+import android.system.Os
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 private const val EXPORT_CMD_HOME =
-    "tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C /data/data/com.termux/files home"
+    "apt-mark showmanual 2>/dev/null | sort > ~/pkg-list.txt && (cd /data/data/com.termux/files && find home \( -path home/.cache -o -path home/.gradle -o -path home/.npm -o -path home/termux-redux-backup.tar.gz \) -prune -o ! -type s ! -type p -print0) | tar -C /data/data/com.termux/files --no-recursion --null -T - --checkpoint=200 --checkpoint-action=echo=\"Archived %u blocks...\" -czf ~/termux-redux-backup.tar.gz && ls -lh ~/termux-redux-backup.tar.gz"
 
 private const val EXPORT_CMD_FULL =
     "tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C /data/data/com.termux/files home usr/bin usr/etc usr/local"
@@ -47,6 +48,7 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
     var importing by remember { mutableStateOf(false) }
     var statusText by remember { mutableStateOf("") }
     var importedCount by remember { mutableIntStateOf(0) }
+    var hasPkgList by remember { mutableStateOf(false) }
 
     val exportCmd = if (includePrefix) EXPORT_CMD_FULL else EXPORT_CMD_HOME
 
@@ -64,6 +66,7 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
                 }
                 importing = false
                 statusText = result
+                hasPkgList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").exists()
                 ReduxPrefs.save(context) { putBoolean("setup_completed", true) }
             }
         }
@@ -190,6 +193,23 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    if (hasPkgList) {
+                        val reinstallCmd = "pkg install -y \$(cat ~/pkg-list.txt)"
+                        Spacer(Modifier.height(4.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("Redux reinstall packages", reinstallCmd))
+                                Toast.makeText(context, "Reinstall command copied", Toast.LENGTH_SHORT).show()
+                            },
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Copy reinstall command")
+                        }
+                    }
                 }
             }
 
@@ -256,9 +276,16 @@ private suspend fun importTarGz(
                     val target = File(filesRoot, cleanPath)
                     val safe = target.canonicalPath.startsWith(filesRoot.canonicalPath)
 
-                    if (safe && typeFlag == '5') {
+                    if (safe && typeFlag == '2') {
+                        val rawLink = extractString(header, 157, 100)
+                        val fixedLink = rawLink.replace("/data/data/com.termux", "/data/data/${context.packageName}")
+                        target.parentFile?.mkdirs()
+                        if (target.exists() || runCatching { Os.lstat(target.absolutePath) }.isSuccess) target.delete()
+                        runCatching { Os.symlink(fixedLink, target.absolutePath) }
+                        count++
+                    } else if (safe && typeFlag == '5') {
                         target.mkdirs()
-                    } else if (safe && (typeFlag == '0' || typeFlag == ' ')) {
+                    } else if (safe && (typeFlag == '0' || typeFlag == '\u0000')) {
                         target.parentFile?.mkdirs()
                         val data = ByteArray(size.toInt())
                         if (size > 0) readFully(tar, data)
