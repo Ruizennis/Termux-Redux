@@ -80,6 +80,8 @@ fun ReduxSettingsScreen(
     var showColorDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showSetupWizard by remember { mutableStateOf(false) }
+    var showIconDialog by remember { mutableStateOf(false) }
+    var selectedIcon by remember { mutableStateOf(ReduxPrefs.selectedAppIcon) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -366,10 +368,8 @@ fun ReduxSettingsScreen(
                 ActionRow(
                     icon = Icons.Rounded.Apps,
                     title = "Launcher icon",
-                    subtitle = "Active: ${ReduxPrefs.selectedAppIcon} (add PNGs to app/custom-icons/)",
-                    onClick = {
-                        Toast.makeText(context, "Icon alias generator coming in next step", Toast.LENGTH_SHORT).show()
-                    },
+                    subtitle = "Active: ${com.termux.redux.ReduxIconManager.labelFor(selectedIcon)}",
+                    onClick = { showIconDialog = true },
                 )
             }
 
@@ -392,6 +392,36 @@ fun ReduxSettingsScreen(
 
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (showIconDialog) {
+        AlertDialog(
+            onDismissRequest = { showIconDialog = false },
+            title = { Text("Choose App Icon") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    com.termux.redux.ReduxIconManager.options.forEach { opt ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedIcon = opt.key
+                                    com.termux.redux.ReduxIconManager.setIcon(context, opt.key)
+                                    showIconDialog = false
+                                    Toast.makeText(context, "Icon updated to ${opt.label}", Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(vertical = 12.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selectedIcon == opt.key, onClick = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(opt.label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showIconDialog = false }) { Text("Close") } },
+        )
     }
 
     if (showSetupWizard) {
