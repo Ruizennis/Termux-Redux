@@ -30,27 +30,42 @@ fun ReduxPkgInstallerCard() {
     var activeProc by remember { mutableStateOf<Process?>(null) }
 
     fun appendLog(line: String) {
-        val next = (if (logText.isEmpty()) line else "$logText\n$line").lines().takeLast(60).joinToString("\n")
-        logText = next
+        logText = (if (logText.isEmpty()) line else "$logText\n$line").lines().takeLast(60).joinToString("\n")
     }
 
-    suspend fun runApt(args: List<String>, onLine: (String) -> Unit): Int = withContext(Dispatchers.IO) {
-        val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
-        val pb = ProcessBuilder(listOf("$prefix/bin/apt-get") + args).redirectErrorStream(true)
-        pb.environment().apply {
-            put("PREFIX", prefix)
-            put("HOME", TermuxConstants.TERMUX_HOME_DIR_PATH)
-            put("PATH", "$prefix/bin")
-            put("TMPDIR", "$prefix/tmp")
-            put("LD_LIBRARY_PATH", "$prefix/lib")
-            put("DEBIAN_FRONTEND", "noninteractive")
+    suspend fun runApt(args: List<String>): Int = withContext(Dispatchers.IO) {
+        try {
+            val prefix = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+            val apt = File(prefix, "bin/apt-get")
+            val cmd = if (apt.exists()) listOf(apt.absolutePath) + args
+                      else listOf("$prefix/bin/sh", "-c", "apt-get " + args.joinToString(" "))
+            val pb = ProcessBuilder(cmd).redirectErrorStream(true)
+            pb.directory(File(TermuxConstants.TERMUX_HOME_DIR_PATH))
+            pb.environment().apply {
+                put("PREFIX", prefix)
+                put("HOME", TermuxConstants.TERMUX_HOME_DIR_PATH)
+                put("PATH", "$prefix/bin:/system/bin")
+                put("TMPDIR", "$prefix/tmp")
+                put("LD_LIBRARY_PATH", "$prefix/lib")
+                val ldPreload = File(prefix, "lib/libtermux-exec-direct-ld-preload.so")
+                if (ldPreload.exists()) put("LD_PRELOAD", ldPreload.absolutePath)
+                put("DEBIAN_FRONTEND", "noninteractive")
+            }
+            val proc = pb.start()
+            activeProc = proc
+            proc.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    if (line.isNotBlank()) withContext(Dispatchers.Main) { appendLog(line) }
+                }
+            }
+            proc.waitFor().also { activeProc = null }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            activeProc = null
+            withContext(Dispatchers.Main) { appendLog("ERROR: ${e.javaClass.simpleName}: ${e.message}") }
+            -1
         }
-        val proc = pb.start()
-        activeProc = proc
-        proc.inputStream.bufferedReader().useLines { lines ->
-            lines.forEach { if (it.isNotBlank()) onLine(it) }
-        }
-        proc.waitFor().also { activeProc = null }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -59,22 +74,32 @@ fun ReduxPkgInstallerCard() {
                 onClick = {
                     val pkgFile = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt")
                     if (!pkgFile.exists()) { status = "pkg-list.txt not found."; return@Button }
-                    val pkgs = pkgFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+                    val pkgs = runCatching {
+                        pkgFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+                    }.getOrElse { status = "Read error: ${it.message}"; return@Button }
                     running = true; done = false; skipped = emptyList(); logText = ""; progress = 0f
                     activeJob = scope.launch {
-                        status = "Updating package lists..."
-                        runApt(listOf("update", "-y")) { launch(Dispatchers.Main) { appendLog(it) } }
-                        status = "Upgrading base packages..."
-                        runApt(listOf("upgrade", "-y", "-o", "Dpkg::Options::=--force-confold")) { launch(Dispatchers.Main) { appendLog(it) } }
-                        val failed = mutableListOf<String>()
-                        pkgs.forEachIndexed { idx, pkg ->
-                            status = "Installing (${idx + 1}/${pkgs.size}): $pkg"
-                            progress = (idx + 1f) / pkgs.size.coerceAtLeast(1)
-                            val code = runApt(listOf("install", "-y", pkg)) { launch(Dispatchers.Main) { appendLog(it) } }
-                            if (code != 0) failed.add(pkg)
+                        try {
+                            status = "Updating package lists..."
+                            runApt(listOf("update", "-y"))
+                            status = "Upgrading base packages..."
+                            runApt(listOf("upgrade", "-y", "-o", "Dpkg::Options::=--force-confold"))
+                            val failed = mutableListOf<String>()
+                            pkgs.forEachIndexed { idx, pkg ->
+                                status = "Installing (${idx + 1}/${pkgs.size}): $pkg"
+                                progress = (idx + 1f) / pkgs.size.coerceAtLeast(1)
+                                if (runApt(listOf("install", "-y", pkg)) != 0) failed.add(pkg)
+                            }
+                            skipped = failed; done = true
+                            status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
+                        } catch (e: CancellationException) {
+                            status = "Cancelled."
+                        } catch (e: Throwable) {
+                            status = "Failed: ${e.message}"
+                            appendLog("CRASH GUARD: ${e.message}")
+                        } finally {
+                            running = false
                         }
-                        skipped = failed; running = false; done = true
-                        status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
                     }
                 },
                 enabled = !running,
@@ -91,7 +116,7 @@ fun ReduxPkgInstallerCard() {
                 }
             }
         }
-        if (running || done) {
+        if (running || done || status.isNotEmpty()) {
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (running) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
         }
