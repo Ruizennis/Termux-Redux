@@ -302,11 +302,14 @@ afterEvaluate {
 tasks.configureEach { t ->
     if (t.name == "buildNdkBuildRelease[arm64-v8a]" || t.name == "buildNdkBuildDebug[arm64-v8a]") {
         t.doLast {
-            def matches = fileTree(project.buildDir) {
-                include "**/arm64-v8a/libredux_deb_hook.so"
-            }.files.findAll { it.isFile() && it.length() > 0 }
+            def matches = []
+            [project.buildDir, file(".cxx")].findAll { it.exists() }.each { dir ->
+                matches.addAll(fileTree(dir) {
+                    include "**/arm64-v8a/*redux_deb_hook*"
+                }.files.findAll { it.isFile() && it.length() > 0 && !it.name.endsWith(".o") && !it.name.endsWith(".d") })
+            }
             if (matches.isEmpty()) {
-                throw new GradleException("libredux_deb_hook.so not found after " + t.name)
+                throw new GradleException("redux_deb_hook binary not found in buildDir or .cxx after " + t.name)
             }
             def src = matches.sort { -it.length() }.first()
             def dst = file("src/main/jniLibs/arm64-v8a/libredux_deb_hook.so")
