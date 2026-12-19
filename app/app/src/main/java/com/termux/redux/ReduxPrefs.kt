@@ -11,6 +11,8 @@ object ReduxPrefs {
 
     var themeMode: String = "system"
     var useOled: Boolean = false
+    var disableAllLogs: Boolean = false
+    var logDebPatches: Boolean = false
     var useDynamicColors: Boolean = true
     var accentPreset: String = "teal"
 
@@ -37,6 +39,8 @@ object ReduxPrefs {
         val p = prefs(context)
         themeMode = p.getString("theme_mode", "system") ?: "system"
         useOled = p.getBoolean("use_oled", false)
+        disableAllLogs = p.getBoolean("disable_all_logs", false)
+        logDebPatches = p.getBoolean("log_deb_patches", false)
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)
         accentPreset = p.getString("accent_preset", "teal") ?: "teal"
         bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", true)

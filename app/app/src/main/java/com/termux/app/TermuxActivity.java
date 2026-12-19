@@ -211,6 +211,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         setActivityTheme();
         ReduxAppearanceHelper.applyWindowOnly(this);
+        com.termux.redux.ReduxDebSocketServer.start(this);
 
         super.onCreate(savedInstanceState);
 

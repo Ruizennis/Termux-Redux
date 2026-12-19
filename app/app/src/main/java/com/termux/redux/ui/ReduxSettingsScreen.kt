@@ -346,6 +346,8 @@ fun ReduxSettingsScreen(
                 }
             }
 
+            ReduxLogsCard()
+
             // --- Background Card (terminal only) ---
             ReduxCard(title = "Background (Terminal)") {
                 SwitchRow(

@@ -13,12 +13,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import com.termux.redux.ReduxDebPatcher
 import com.termux.shared.termux.TermuxConstants
 import kotlinx.coroutines.*
 import java.io.File
 
 @Composable
 fun ReduxPkgInstallerCard() {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
@@ -31,6 +34,7 @@ fun ReduxPkgInstallerCard() {
 
     fun appendLog(line: String) {
         logText = (if (logText.isEmpty()) line else "$logText\n$line").lines().takeLast(60).joinToString("\n")
+        ReduxDebPatcher.appendLog(context, ReduxDebPatcher.setupLogFile(context), line)
     }
 
     suspend fun runApt(args: List<String>): Int = withContext(Dispatchers.IO) {
@@ -80,6 +84,7 @@ fun ReduxPkgInstallerCard() {
                     running = true; done = false; skipped = emptyList(); logText = ""; progress = 0f
                     activeJob = scope.launch {
                         try {
+                            ReduxDebPatcher.ensureAptHook(context)
                             status = "Updating package lists..."
                             runApt(listOf("update", "-y"))
                             status = "Upgrading base packages..."
