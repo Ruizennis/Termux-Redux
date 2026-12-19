@@ -1342,20 +1342,16 @@ public final class TerminalView extends View {
         }
 
         public void run() {
+            boolean active = isShown() && hasWindowFocus() && getWindowVisibility() == VISIBLE;
             try {
-                if (mEmulator != null) {
-                    // Toggle the blink state and then invalidate() the view so
-                    // that onDraw() is called, which then calls TerminalRenderer.render()
-                    // which checks with TerminalEmulator.shouldCursorBeVisible() to decide whether
-                    // to draw the cursor or not
+                if (mEmulator != null && active) {
                     mCursorVisible = !mCursorVisible;
-                    //mClient.logVerbose(LOG_TAG, "Toggling cursor blink state to " + mCursorVisible);
                     mEmulator.setCursorBlinkState(mCursorVisible);
                     invalidate();
                 }
             } finally {
-                // Recall the Runnable after mBlinkRate milliseconds to toggle the blink state
-                mTerminalCursorBlinkerHandler.postDelayed(this, mBlinkRate);
+                long nextDelay = active ? mBlinkRate : Math.max(mBlinkRate * 3L, 1500L);
+                mTerminalCursorBlinkerHandler.postDelayed(this, nextDelay);
             }
         }
     }
