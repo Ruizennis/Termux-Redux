@@ -18,7 +18,11 @@ import androidx.compose.ui.unit.dp
 import com.termux.redux.ReduxDebPatcher
 import com.termux.shared.termux.TermuxConstants
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 object ReduxPkgInstaller {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -30,6 +34,7 @@ object ReduxPkgInstaller {
     var skipped by mutableStateOf<List<String>>(emptyList()); private set
     private var activeJob: Job? = null
     private var activeProc: Process? = null
+    private val patchedKeys = ConcurrentHashMap.newKeySet<String>()
 
     private fun appendLog(app: Context, line: String) {
         logText = (if (logText.isEmpty()) line else "$logText\n$line").lines().takeLast(60).joinToString("\n")
@@ -73,16 +78,30 @@ object ReduxPkgInstaller {
         }
     }
 
-    private suspend fun patchCachedDebs(app: Context, label: String) = withContext(Dispatchers.IO) {
+    private suspend fun patchCachedDebs(app: Context, label: String) = coroutineScope {
         val archDir = File("/data/data/${app.packageName}/cache/apt/archives")
-        val debs = archDir.listFiles { f -> f.isFile && f.name.endsWith(".deb") }?.sortedBy { it.name } ?: return@withContext
-        debs.forEachIndexed { idx, deb ->
-            withContext(Dispatchers.Main) { status = "Patching $label (${idx + 1}/${debs.size}): ${deb.name}" }
-            val res = ReduxDebPatcher.patchDeb(app, deb)
-            if (res.isFailure) {
-                withContext(Dispatchers.Main) { appendLog(app, "PATCH ERR ${deb.name}: ${res.exceptionOrNull()?.message}") }
+        val debs = archDir.listFiles { f -> f.isFile && f.name.endsWith(".deb") }
+            ?.filter { "${it.name}:${it.length()}:${it.lastModified()}" !in patchedKeys }
+            ?.sortedBy { it.name }
+            ?: return@coroutineScope
+        if (debs.isEmpty()) return@coroutineScope
+        val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
+        val sem = Semaphore(threads)
+        val counter = AtomicInteger(0)
+        debs.map { deb ->
+            async(Dispatchers.IO) {
+                sem.withPermit {
+                    val res = ReduxDebPatcher.patchDeb(app, deb)
+                    val n = counter.incrementAndGet()
+                    if (res.isSuccess) {
+                        patchedKeys.add("${deb.name}:${deb.length()}:${deb.lastModified()}")
+                    } else {
+                        withContext(Dispatchers.Main) { appendLog(app, "PATCH ERR ${deb.name}: ${res.exceptionOrNull()?.message}") }
+                    }
+                    withContext(Dispatchers.Main) { status = "Patching $label ($n/${debs.size}): ${deb.name}" }
+                }
             }
-        }
+        }.awaitAll()
     }
 
     fun start(ctx: Context) {
@@ -94,30 +113,65 @@ object ReduxPkgInstaller {
             pkgFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
         }.getOrElse { status = "Read error: ${it.message}"; return }
         running = true; done = false; skipped = emptyList(); logText = ""; progress = 0f
+        patchedKeys.clear()
+        val netOpts = listOf("-o", "Acquire::http::Pipeline-Depth=5", "-o", "Acquire::Retries=3")
         activeJob = scope.launch {
             try {
                 ReduxDebPatcher.ensureAptHook(app)
                 withContext(Dispatchers.Main) { status = "Updating package lists..." }
-                runApt(app, listOf("update", "-y"))
+                runApt(app, listOf("update", "-y") + netOpts)
+
                 withContext(Dispatchers.Main) { status = "Downloading base upgrades..." }
-                runApt(app, listOf("upgrade", "-y", "-d", "-o", "Dpkg::Options::=--force-confold"))
+                runApt(app, listOf("upgrade", "-y", "-d", "-o", "Dpkg::Options::=--force-confold") + netOpts)
                 patchCachedDebs(app, "base")
                 withContext(Dispatchers.Main) { status = "Upgrading base packages..." }
                 runApt(app, listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold"))
+
+                val repoPkgs = pkgs.filter { it == "tur-repo" || it == "glibc-repo" }
+                val restPkgs = pkgs.filter { it != "tur-repo" && it != "glibc-repo" }
                 val failed = mutableListOf<String>()
-                val ordered = pkgs.sortedBy { if (it == "tur-repo" || it == "glibc-repo") 0 else 1 }
-                ordered.forEachIndexed { idx, pkg ->
-                    withContext(Dispatchers.Main) {
-                        status = "Installing (${idx + 1}/${pkgs.size}): $pkg"
-                        progress = (idx + 1f) / pkgs.size.coerceAtLeast(1)
-                    }
-                    runApt(app, listOf("install", "-y", "-d", pkg))
-                    patchCachedDebs(app, pkg)
-                    if (runApt(app, listOf("install", "-y", "--no-download", pkg)) != 0) failed.add(pkg)
-                    if (pkg == "tur-repo" || pkg == "glibc-repo") runApt(app, listOf("update", "-y"))
+
+                if (repoPkgs.isNotEmpty()) {
+                    withContext(Dispatchers.Main) { status = "Installing repos: ${repoPkgs.joinToString(", ")}" }
+                    runApt(app, listOf("install", "-y", "-d") + netOpts + repoPkgs)
+                    patchCachedDebs(app, "repos")
+                    runApt(app, listOf("install", "-y", "--no-download") + repoPkgs)
+                    runApt(app, listOf("update", "-y") + netOpts)
                 }
+
+                val total = restPkgs.size.coerceAtLeast(1)
+                var completed = 0
+                restPkgs.chunked(15).forEach { chunk ->
+                    withContext(Dispatchers.Main) {
+                        status = "Downloading batch (${completed + 1}-${(completed + chunk.size).coerceAtMost(total)}/$total)..."
+                        progress = completed.toFloat() / total
+                    }
+                    val dlCode = runApt(app, listOf("install", "-y", "-d") + netOpts + chunk)
+                    if (dlCode == 0) {
+                        patchCachedDebs(app, "batch")
+                        val instCode = runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold") + chunk)
+                        if (instCode == 0) {
+                            completed += chunk.size
+                            withContext(Dispatchers.Main) { progress = completed.toFloat() / total }
+                            return@forEach
+                        }
+                    }
+                    chunk.forEach { pkg ->
+                        withContext(Dispatchers.Main) {
+                            status = "Installing (${completed + 1}/$total): $pkg"
+                            progress = (completed + 1f) / total
+                        }
+                        runApt(app, listOf("install", "-y", "-d") + netOpts + pkg)
+                        patchCachedDebs(app, pkg)
+                        if (runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", pkg)) != 0) {
+                            failed.add(pkg)
+                        }
+                        completed++
+                    }
+                }
+
                 withContext(Dispatchers.Main) {
-                    skipped = failed; done = true
+                    skipped = failed; done = true; progress = 1f
                     status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
                 }
             } catch (e: CancellationException) {
