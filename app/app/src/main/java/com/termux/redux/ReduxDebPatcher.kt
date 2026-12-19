@@ -56,12 +56,13 @@ object ReduxDebPatcher {
         val hookScript = File(prefix, "bin/redux-deb-hook")
         hookScript.parentFile?.mkdirs()
         hookScript.writeText("""#!$prefix/bin/sh
+CFG="$prefix/tmp/.redux_patch"
+[ -f "${'$'}CFG" ] || exit 0
+read -r PORT TOKEN < "${'$'}CFG"
 while IFS= read -r deb; do
     [ -f "${'$'}deb" ] || continue
-    if [ -x "$prefix/bin/nc" ]; then
-        printf '%s\n' "${'$'}deb" | $prefix/bin/nc -U -w 5 @com.reduxD.debpatch >/dev/null 2>&1 || true
-    elif [ -x "$prefix/bin/python3" ]; then
-        $prefix/bin/python3 -c 'import socket,sys;s=socket.socket(socket.AF_UNIX);s.connect("\0com.reduxD.debpatch");s.sendall((sys.argv[1]+"\n").encode());s.recv(64);s.close()' "${'$'}deb" >/dev/null 2>&1 || true
+    if [ -x "$prefix/bin/curl" ]; then
+        $prefix/bin/curl -fsS --max-time 60 "http://127.0.0.1:${'$'}PORT/patch?t=${'$'}TOKEN" --data-urlencode "f=${'$'}deb" >/dev/null 2>&1 || echo "redux-deb-hook: patch failed for ${'$'}deb" >&2
     fi
 done
 exit 0
