@@ -54,13 +54,11 @@ class ReduxSetupActivity : AppCompatActivity() {
             dir.mkdirs()
             val props = File(dir, "termux.properties")
             if (!props.exists()) {
-                props.writeText(
-                    """
-                    volume-keys = volume
-                    extra-keys = [['ESC','DRAWER','SCROLL','HOME','UP','END','PGUP'],['TAB','CTRL','ALT','LEFT','DOWN','RIGHT','PGDN']]
-                    """.trimIndent() + "
-"
+                val lines = listOf(
+                    "volume-keys = volume",
+                    "extra-keys = [['ESC','DRAWER','SCROLL','HOME','UP','END','PGUP'],['TAB','CTRL','ALT','LEFT','DOWN','RIGHT','PGDN']]"
                 )
+                props.writeText(lines.joinToString(System.lineSeparator(), postfix = System.lineSeparator()))
             }
         }
     }
