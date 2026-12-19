@@ -2708,7 +2708,7 @@ public final class TerminalEmulator {
                     // with binder transactions, including clipboard, otherwise can result in a
                     // `TransactionTooLargeException`.
                     // - https://www.reddit.com/r/tasker/comments/prro8t/autoshare_crashed_when_i_pasted_the_file_path/
-                    terminalControlArgsMaxLength = 10 * 1024 * 1024;Pc;` */ 10;
+                    terminalControlArgsMaxLength = 10 * 1024 * 1024;
                     break;
                 case 1337: // iTerm image command sends the base64 encoded image, do not run complex logic for each byte.
                     mIsFastPathOsc = true;
