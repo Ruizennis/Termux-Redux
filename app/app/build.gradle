@@ -298,3 +298,21 @@ afterEvaluate {
         dependsOn(patchBootstrap)
     }
 }
+
+tasks.configureEach { t ->
+    if (t.name == "buildNdkBuildRelease[arm64-v8a]" || t.name == "buildNdkBuildDebug[arm64-v8a]") {
+        t.doLast {
+            def matches = fileTree(project.buildDir) {
+                include "**/arm64-v8a/libredux_deb_hook.so"
+            }.files.findAll { it.isFile() && it.length() > 0 }
+            if (matches.isEmpty()) {
+                throw new GradleException("libredux_deb_hook.so not found after " + t.name)
+            }
+            def src = matches.sort { -it.length() }.first()
+            def dst = file("src/main/jniLibs/arm64-v8a/libredux_deb_hook.so")
+            dst.parentFile.mkdirs()
+            java.nio.file.Files.copy(src.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            println "Packaged libredux_deb_hook.so (${dst.length()} bytes) from ${src}"
+        }
+    }
+}
