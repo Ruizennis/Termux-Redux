@@ -43,7 +43,7 @@ static int write_all(int fd, const void *buf, size_t n) {
     return 0;
 }
 
-static size_t replace_in_place(unsigned char *buf, size_t len) {
+static size_t replace_span(unsigned char *buf, size_t len) {
     if (len < PKG_LEN) return 0;
     size_t hits = 0, i = 0, limit = len - PKG_LEN;
     while (i <= limit) {
@@ -56,6 +56,51 @@ static size_t replace_in_place(unsigned char *buf, size_t len) {
         }
     }
     return hits;
+}
+
+static size_t parse_octal(const unsigned char *p, size_t n) {
+    size_t val = 0;
+    for (size_t i = 0; i < n; i++) {
+        if (p[i] == ' ' || p[i] == '\0') {
+            if (val != 0) break;
+            continue;
+        }
+        if (p[i] < '0' || p[i] > '7') break;
+        val = (val << 3) | (size_t)(p[i] - '0');
+    }
+    return val;
+}
+
+static size_t replace_in_place(unsigned char *buf, size_t len) {
+    size_t total = 0, pos = 0;
+    while (pos + 512 <= len) {
+        unsigned char *hdr = buf + pos;
+        int all_zero = 1;
+        for (int k = 0; k < 512; k++) { if (hdr[k] != 0) { all_zero = 0; break; } }
+        if (all_zero) break;
+        size_t fsz = parse_octal(hdr + 124, 12);
+        unsigned char type = hdr[156];
+        size_t hdr_hits = replace_span(hdr, 148) + replace_span(hdr + 156, 512 - 156);
+        if (hdr_hits > 0) {
+            memset(hdr + 148, ' ', 8);
+            unsigned int sum = 0;
+            for (int k = 0; k < 512; k++) sum += hdr[k];
+            char csum[8];
+            snprintf(csum, sizeof(csum), "%06o", sum);
+            memcpy(hdr + 148, csum, 6);
+            hdr[154] = '\0';
+            hdr[155] = ' ';
+            total += hdr_hits;
+        }
+        pos += 512;
+        size_t data_blocks = (fsz + 511) & ~(size_t)511;
+        if (pos + data_blocks > len) break;
+        if (type == '0' || type == '\0' || type == 'L' || type == 'K') {
+            total += replace_span(buf + pos, fsz);
+        }
+        pos += data_blocks;
+    }
+    return total;
 }
 
 static unsigned char *read_fd_grow(int fd, size_t *out_len) {
