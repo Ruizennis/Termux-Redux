@@ -258,6 +258,8 @@ private suspend fun importTarGz(
         context.contentResolver.openInputStream(uri)?.use { raw ->
             GZIPInputStream(BufferedInputStream(raw)).use { tar ->
                 val header = ByteArray(512)
+                var pendingLongName: String? = null
+                var pendingLongLink: String? = null
                 while (true) {
                     val read = readFully(tar, header)
                     if (read < 512) break
@@ -265,19 +267,30 @@ private suspend fun importTarGz(
 
                     val name = extractString(header, 0, 100)
                     val prefix = extractString(header, 345, 155)
-                    val fullName = if (prefix.isNotEmpty()) "$prefix/$name" else name
+                    val fullName = pendingLongName ?: if (prefix.isNotEmpty()) "$prefix/$name" else name
+                    pendingLongName = null
                     val modeStr = extractString(header, 100, 8)
                     val mode = modeStr.trim().toIntOrNull(8) ?: 0b110_100_100
                     val sizeStr = extractString(header, 124, 12)
                     val size = sizeStr.trim().toLongOrNull(8) ?: 0L
                     val typeFlag = header[156].toInt().toChar()
+                    if (typeFlag == 'L' || typeFlag == 'K') {
+                        val buf = ByteArray(size.toInt())
+                        if (size > 0) readFully(tar, buf)
+                        val text = buf.toString(Charsets.UTF_8).trimEnd('\u0000', '\n')
+                        if (typeFlag == 'L') pendingLongName = text else pendingLongLink = text
+                        val pad = ((512 - (size % 512)) % 512)
+                        if (pad > 0) skipFully(tar, pad)
+                        continue
+                    }
 
                     val cleanPath = fullName.removePrefix("./").removePrefix("/")
                     val target = File(filesRoot, cleanPath)
                     val safe = target.canonicalPath.startsWith(filesRoot.canonicalPath)
 
                     if (safe && typeFlag == '2') {
-                        val rawLink = extractString(header, 157, 100)
+                        val rawLink = pendingLongLink ?: extractString(header, 157, 100)
+                        pendingLongLink = null
                         val fixedLink = rawLink.replace("/data/data/com.termux", "/data/data/${context.packageName}")
                         target.parentFile?.mkdirs()
                         if (target.exists() || runCatching { Os.lstat(target.absolutePath) }.isSuccess) target.delete()
@@ -285,7 +298,7 @@ private suspend fun importTarGz(
                         count++
                     } else if (safe && typeFlag == '5') {
                         target.mkdirs()
-                    } else if (safe && (typeFlag == '0' || typeFlag == '\u0000')) {
+                    } else if (safe && (typeFlag == '0' || typeFlag == '\u0000') && !target.isDirectory) {
                         target.parentFile?.mkdirs()
                         val data = ByteArray(size.toInt())
                         if (size > 0) readFully(tar, data)
