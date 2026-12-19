@@ -33,10 +33,10 @@ import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 private const val EXPORT_CMD_HOME =
-    "tar -czf ~/storage/downloads/termux-redux-backup.tar.gz -C /data/data/com.termux/files home"
+    "tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C /data/data/com.termux/files home"
 
 private const val EXPORT_CMD_FULL =
-    "tar -czf ~/storage/downloads/termux-redux-backup.tar.gz -C /data/data/com.termux/files home usr/bin usr/etc usr/local 2>/dev/null || tar -czf ~/storage/downloads/termux-redux-backup.tar.gz -C /data/data/com.termux/files home"
+    "tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C /data/data/com.termux/files home usr/bin usr/etc usr/local"
 
 @Composable
 fun ReduxSetupScreen(onDone: () -> Unit) {

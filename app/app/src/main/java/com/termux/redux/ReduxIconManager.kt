@@ -3,15 +3,21 @@ package com.termux.redux
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import com.termux.R
 
-data class ReduxIconOption(val key: String, val label: String, val aliasSuffix: String)
+data class ReduxIconOption(
+    val key: String,
+    val label: String,
+    val aliasSuffix: String,
+    val fgDrawableRes: Int,
+)
 
 object ReduxIconManager {
     val options: List<ReduxIconOption> = listOf(
-        ReduxIconOption("othala", "Othala Rune (Default)", ".ReduxIconOthala"),
-        ReduxIconOption("dagaz", "Dagaz Rune", ".ReduxIconDagaz"),
-        ReduxIconOption("classic", "Classic White (>_)", ".ReduxIconClassic"),
-        ReduxIconOption("green", "Dark Green (>_)", ".ReduxIconGreen"),
+        ReduxIconOption("othala", "Othala", ".ReduxIconOthala", R.drawable.ic_rune_othala_fg),
+        ReduxIconOption("dagaz", "Dagaz", ".ReduxIconDagaz", R.drawable.ic_rune_dagaz_fg),
+        ReduxIconOption("classic", "Classic", ".ReduxIconClassic", R.drawable.ic_foreground),
+        ReduxIconOption("green", "Forest", ".ReduxIconGreen", R.drawable.ic_foreground_green),
     )
 
     fun setIcon(context: Context, key: String) {
@@ -33,5 +39,5 @@ object ReduxIconManager {
     }
 
     fun labelFor(key: String): String =
-        options.firstOrNull { it.key == key }?.label ?: "Othala Rune (Default)"
+        options.firstOrNull { it.key == key }?.label ?: "Othala"
 }

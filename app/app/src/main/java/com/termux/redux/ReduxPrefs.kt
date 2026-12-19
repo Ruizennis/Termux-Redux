@@ -26,7 +26,7 @@ object ReduxPrefs {
     var osc52Enabled: Boolean = true
     var githubRepo: String = "Ruizennis/Termux-Redux"
     var githubPat: String = ""
-    var selectedAppIcon: String = "default"
+    var selectedAppIcon: String = "othala"
     var hideStatusBar: Boolean = false
     var hideNavBar: Boolean = false
     var doubleBackToExit: Boolean = false
@@ -48,7 +48,7 @@ object ReduxPrefs {
         osc52Enabled = p.getBoolean("osc52_enabled", true)
         githubRepo = p.getString("github_repo", "Ruizennis/Termux-Redux") ?: "Ruizennis/Termux-Redux"
         githubPat = p.getString("github_pat", "") ?: ""
-        selectedAppIcon = p.getString("selected_app_icon", "default") ?: "default"
+        selectedAppIcon = p.getString("selected_app_icon", "othala") ?: "othala"
         hideStatusBar = p.getBoolean("hide_status_bar", false)
         hideNavBar = p.getBoolean("hide_nav_bar", false)
         doubleBackToExit = p.getBoolean("double_back_to_exit", false)

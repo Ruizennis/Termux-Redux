@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -156,7 +158,7 @@ fun ReduxSettingsScreen(
                         checkingUpdates = true
                         updateStatus = "Checking latest build..."
                         scope.launch {
-                            updateStatus = checkLatestArtifact(githubRepo, githubPat)
+                            updateStatus = com.termux.redux.ReduxUpdater.downloadAndInstallLatest(context, githubRepo, githubPat) { updateStatus = it }
                             checkingUpdates = false
                         }
                     },
@@ -354,7 +356,7 @@ fun ReduxSettingsScreen(
                 SwitchRow(
                     icon = Icons.Rounded.ContentCopy,
                     title = "Allow OSC52 read/write",
-                    subtitle = "Up to 10 MB limit (wired in emulator step)",
+                    subtitle = "10 MB read/write buffer (no Termux:API needed)",
                     checked = osc52Enabled,
                     onCheckedChange = {
                         osc52Enabled = it
@@ -397,30 +399,65 @@ fun ReduxSettingsScreen(
     if (showIconDialog) {
         AlertDialog(
             onDismissRequest = { showIconDialog = false },
-            title = { Text("Choose App Icon") },
+            title = { Text("App icon", style = MaterialTheme.typography.headlineSmall) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    com.termux.redux.ReduxIconManager.options.forEach { opt ->
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        "Select an icon for this app on the home screen and app drawer.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    com.termux.redux.ReduxIconManager.options.chunked(2).forEach { rowItems ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    selectedIcon = opt.key
-                                    com.termux.redux.ReduxIconManager.setIcon(context, opt.key)
-                                    showIconDialog = false
-                                    Toast.makeText(context, "Icon updated to ${opt.label}", Toast.LENGTH_SHORT).show()
-                                }
-                                .padding(vertical = 12.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            RadioButton(selected = selectedIcon == opt.key, onClick = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(opt.label, style = MaterialTheme.typography.bodyLarge)
+                            rowItems.forEach { opt ->
+                                val isSelected = selectedIcon == opt.key
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            selectedIcon = opt.key
+                                            com.termux.redux.ReduxIconManager.setIcon(context, opt.key)
+                                            showIconDialog = false
+                                            Toast.makeText(context, "Icon updated to ${opt.label}", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .padding(8.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(68.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black)
+                                            .border(
+                                                width = if (isSelected) 3.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = CircleShape,
+                                            ),
+                                    ) {
+                                        Image(
+                                            painter = painterResource(id = opt.fgDrawableRes),
+                                            contentDescription = opt.label,
+                                            modifier = Modifier.size(62.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = opt.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { showIconDialog = false }) { Text("Close") } },
+            confirmButton = { TextButton(onClick = { showIconDialog = false }) { Text("Cancel") } },
         )
     }
 
@@ -554,25 +591,69 @@ private fun AssetPickerDialog(
     onSelect: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val itemsList = remember(assetDir) {
+    var query by remember { mutableStateOf("") }
+    val allItems = remember(assetDir) {
         (context.assets.list(assetDir) ?: emptyArray())
             .filter { it.endsWith(".properties") || it.endsWith(".ttf") }
             .sorted()
     }
+    val filtered = remember(allItems, query) {
+        if (query.isBlank()) allItems
+        else allItems.filter { it.contains(query, ignoreCase = true) }
+    }
+    val isColors = assetDir.contains("colors")
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
-                items(itemsList) { fileName ->
-                    val label = fileName.substringBeforeLast('.').replace('-', ' ')
-                    Text(
-                        text = label,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(fileName) }
-                            .padding(vertical = 12.dp, horizontal = 4.dp),
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    items(filtered) { fileName ->
+                        val label = fileName.substringBeforeLast('.').replace('-', ' ')
+                        val swatches = remember(fileName) {
+                            if (!isColors) emptyList()
+                            else runCatching {
+                                val text = context.assets.open("$assetDir/$fileName").bufferedReader().readText()
+                                listOf("background", "foreground", "color4", "color2").mapNotNull { key ->
+                                    Regex("^$key=(#[0-9a-fA-F]{6})", RegexOption.MULTILINE)
+                                        .find(text)?.groupValues?.get(1)
+                                        ?.let { Color(AndroidColor.parseColor(it)) }
+                                }
+                            }.getOrDefault(emptyList())
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelect(fileName) }
+                                .padding(vertical = 10.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (swatches.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    swatches.forEach { sw ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(sw)
+                                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             }
         },
