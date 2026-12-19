@@ -16,7 +16,7 @@ import com.termux.R
 object ReduxDrawerTheme {
     @JvmStatic
     fun isDark(activity: Activity): Boolean {
-        ReduxPrefs.prefs(activity)
+        ReduxPrefs.load(activity)
         return when (ReduxPrefs.themeMode) {
             "dark", "oled" -> true
             "light" -> false
@@ -26,7 +26,7 @@ object ReduxDrawerTheme {
 
     @JvmStatic
     fun apply(activity: Activity) {
-        ReduxPrefs.prefs(activity)
+        ReduxPrefs.load(activity)
         val isOled = ReduxPrefs.themeMode == "oled"
         val dark = isDark(activity)
         val bg = when {
