@@ -220,6 +220,7 @@ fun ReduxSettingsScreen(
                     }
                 }
                 SwitchRow(
+                    icon = Icons.Rounded.DarkMode,
                     title = "Pure black / OLED",
                     subtitle = "True black in dark mode, pure white in light mode",
                     checked = useOled,
