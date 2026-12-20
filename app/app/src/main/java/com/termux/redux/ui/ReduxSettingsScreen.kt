@@ -303,6 +303,9 @@ fun ReduxSettingsScreen(
             }
 
             // --- Styling Card (merged Termux:Styling) ---
+            Text("MIRRORS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+            ReduxMirrorCard()
+
             Text("TERMINAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
             ReduxCard(title = "Terminal Styling") {
                 ActionRow(
