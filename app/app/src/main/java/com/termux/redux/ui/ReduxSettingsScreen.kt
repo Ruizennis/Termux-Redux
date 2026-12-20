@@ -626,6 +626,7 @@ internal fun ReduxCard(title: String, content: @Composable ColumnScope.() -> Uni
     }
 }
 
+@Composable
 internal fun SwitchRow(
     icon: ImageVector,
     title: String,
