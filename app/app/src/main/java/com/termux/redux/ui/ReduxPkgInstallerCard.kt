@@ -1,4 +1,10 @@
 package com.termux.redux.ui
+import com.termux.redux.ReduxSetupActivity
+import androidx.core.app.NotificationCompat
+import android.content.Intent
+import android.app.PendingIntent
+import android.app.NotificationManager
+import android.app.NotificationChannel
 
 import com.termux.redux.ReduxPowerManager
 
@@ -93,7 +99,20 @@ object ReduxPkgInstaller {
         debs.map { deb ->
             async(Dispatchers.IO) {
                 sem.withPermit {
-                    val res = ReduxDebPatcher.patchDeb(app, deb)
+                    val hook = File(app.applicationInfo.nativeLibraryDir, "libredux_deb_hook.so")
+                    val res = if (hook.exists()) {
+                        runCatching {
+                            val pb = ProcessBuilder(hook.absolutePath)
+                                .redirectErrorStream(true)
+                            pb.environment()["PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/bin:/system/bin"
+                            pb.environment()["PREFIX"] = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+                            val pr = pb.start()
+                            pr.outputStream.bufferedWriter().use { it.write(deb.absolutePath + "\n") }
+                            val out = pr.inputStream.bufferedReader().readText().trim()
+                            val code = pr.waitFor()
+                            if (code != 0) throw RuntimeException(out.ifEmpty { "hook exit $code" })
+                        }
+                    } else ReduxDebPatcher.patchDeb(app, deb)
                     val n = counter.incrementAndGet()
                     if (res.isSuccess) {
                         patchedKeys.add("${deb.name}:${deb.length()}:${deb.lastModified()}")
@@ -104,6 +123,34 @@ object ReduxPkgInstaller {
                 }
             }
         }.awaitAll()
+    }
+
+    private const val NOTIF_ID = 42099
+    private const val NOTIF_CH = "redux_pkg_install"
+
+    private fun updateNotif(app: Context, text: String, ongoing: Boolean) {
+        runCatching {
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    NotificationChannel(NOTIF_CH, "Package Installer", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+            val pi = PendingIntent.getActivity(
+                app, 0,
+                Intent(app, ReduxSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(app, NOTIF_CH)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("Redux Package Installer")
+                .setContentText(text)
+                .setOngoing(ongoing)
+                .setAutoCancel(!ongoing)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(NOTIF_ID, n)
+        }
     }
 
     fun start(ctx: Context) {
@@ -120,6 +167,7 @@ object ReduxPkgInstaller {
         activeJob = scope.launch {
             try {
                 ReduxPowerManager.beginJob(app)
+                updateNotif(app, "Installing ${pkgs.size} packages — tap to resume view", true)
                 ReduxDebPatcher.ensureAptHook(app)
                 withContext(Dispatchers.Main) { status = "Updating package lists..." }
                 runApt(app, listOf("update", "-y") + netOpts)
@@ -186,6 +234,7 @@ object ReduxPkgInstaller {
                 }
             } finally {
                 ReduxPowerManager.endJob(app)
+                updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
                 withContext(Dispatchers.Main) { running = false }
             }
         }

@@ -55,12 +55,26 @@ object ReduxAppearanceHelper {
 
         if (useWallpaper) {
             window.setFormat(PixelFormat.TRANSLUCENT)
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER,
+                WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER
+            )
             window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            window.decorView.background = ColorDrawable(Color.TRANSPARENT)
             val scrimAlpha = (ReduxPrefs.bgDim * 255).toInt().coerceIn(0, 255)
             rootView?.setBackgroundColor(Color.argb(scrimAlpha, 0, 0, 0))
             drawerLayout?.setBackgroundColor(Color.TRANSPARENT)
             terminalView?.setBackgroundColor(Color.TRANSPARENT)
+            terminalView?.invalidate()
+            window.decorView.post {
+                window.setFormat(PixelFormat.TRANSLUCENT)
+                window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                window.decorView.background = ColorDrawable(Color.TRANSPARENT)
+                rootView?.setBackgroundColor(Color.argb(scrimAlpha, 0, 0, 0))
+                drawerLayout?.setBackgroundColor(Color.TRANSPARENT)
+                terminalView?.setBackgroundColor(Color.TRANSPARENT)
+                window.decorView.requestLayout()
+            }
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             window.setBackgroundDrawable(ColorDrawable(Color.BLACK))
