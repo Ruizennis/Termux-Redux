@@ -235,8 +235,8 @@ static int patch_member(const char *name, const unsigned char *in, size_t in_len
     size_t enc_len = 0;
     if (kind == 0) { enc = raw; enc_len = raw_len; raw = NULL; }
     else if (kind == 1) enc = gzip_compress(raw, raw_len, &enc_len);
-    else if (kind == 2) enc = run_filter("/data/data/com.reduxD/files/usr/bin/xz", "-1", "-c", raw, raw_len, &enc_len);
-    else if (kind == 3) enc = run_filter("/data/data/com.reduxD/files/usr/bin/zstd", "-1", "-cq", raw, raw_len, &enc_len);
+    else if (kind == 2) enc = run_filter("/data/data/com.reduxD/files/usr/bin/xz", "-0T0", "-c", raw, raw_len, &enc_len);
+    else if (kind == 3) enc = run_filter("/data/data/com.reduxD/files/usr/bin/zstd", "-1T0", "-cq", raw, raw_len, &enc_len);
     free(raw);
     if (!enc) return -1;
     *out_buf = enc;

@@ -95,7 +95,7 @@ object ReduxPkgInstaller {
         if (debs.isEmpty()) return@coroutineScope
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
         val hasNativeHook = File(app.applicationInfo.nativeLibraryDir, "libredux_deb_hook.so").exists()
-        val sem = Semaphore(if (hasNativeHook) 3 else 1)
+        val sem = Semaphore(if (hasNativeHook) threads else 1)
         val counter = AtomicInteger(0)
         debs.map { deb ->
             async(Dispatchers.IO) {
@@ -164,7 +164,7 @@ object ReduxPkgInstaller {
         }.getOrElse { status = "Read error: ${it.message}"; return }
         running = true; done = false; skipped = emptyList(); logText = ""; progress = 0f
         patchedKeys.clear()
-        val netOpts = listOf("-o", "Acquire::http::Pipeline-Depth=8", "-o", "Acquire::Retries=5", "--fix-missing")
+        val netOpts = listOf("-o", "Acquire::http::Pipeline-Depth=16", "-o", "Acquire::Retries=5", "-o", "Acquire::Languages=none", "--fix-missing")
         activeJob = scope.launch {
             try {
                 ReduxPowerManager.beginJob(app)
@@ -201,7 +201,7 @@ object ReduxPkgInstaller {
 
                 val total = restPkgs.size.coerceAtLeast(1)
                 var completed = 0
-                restPkgs.chunked(15).forEach { chunk ->
+                restPkgs.chunked(50).forEach { chunk ->
                     withContext(Dispatchers.Main) {
                         status = "Downloading batch (${completed + 1}-${(completed + chunk.size).coerceAtMost(total)}/$total)..."
                         progress = completed.toFloat() / total
@@ -244,6 +244,7 @@ object ReduxPkgInstaller {
             } finally {
                 ReduxPowerManager.endJob(app)
                 updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
+                runCatching { runApt(app, listOf("clean")) }
                 withContext(Dispatchers.Main) { running = false }
             }
         }
