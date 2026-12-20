@@ -45,6 +45,11 @@ import com.termux.view.textselection.TextSelectionCursorController;
 /** View displaying and interacting with a {@link TerminalSession}. */
 public final class TerminalView extends View {
 
+    public interface UrlTapHandler {
+        boolean onTapUrl(android.content.Context context, String line, int col);
+    }
+    public static volatile UrlTapHandler sUrlTapHandler;
+
     /** Log terminal view key and IME events. */
     private static boolean TERMINAL_VIEW_KEY_LOGGING_ENABLED = false;
 
@@ -162,6 +167,12 @@ public final class TerminalView extends View {
                     return true;
                 }
                 requestFocus();
+                if (sUrlTapHandler != null && !mEmulator.isMouseTrackingActive() && mRenderer.mFontWidth > 0 && mRenderer.mFontLineSpacing > 0) {
+                    int col = (int) (event.getX() / mRenderer.mFontWidth);
+                    int row = (int) (event.getY() / mRenderer.mFontLineSpacing) + mTopRow;
+                    String line = mEmulator.getScreen().getSelectedText(0, row, mEmulator.mColumns, row);
+                    if (sUrlTapHandler.onTapUrl(getContext(), line, col)) return true;
+                }
                 mClient.onSingleTapUp(event);
                 return true;
             }

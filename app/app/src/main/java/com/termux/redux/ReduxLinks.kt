@@ -3,6 +3,7 @@ package com.termux.redux
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.termux.view.TerminalView
 import java.util.regex.Pattern
 
 object ReduxLinks {
@@ -10,6 +11,15 @@ object ReduxLinks {
         "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
         Pattern.CASE_INSENSITIVE
     )
+
+    @JvmStatic
+    fun init() {
+        TerminalView.sUrlTapHandler = TerminalView.UrlTapHandler { ctx, line, col ->
+            val url = findUrlAt(line, col) ?: return@UrlTapHandler false
+            openUrl(ctx, url)
+            true
+        }
+    }
 
     /** Returns the URL spanning [col] inside [line], stripping trailing punctuation. */
     @JvmStatic
