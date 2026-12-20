@@ -285,7 +285,7 @@ public final class TerminalRenderer {
                     int endI = i;
                     while (endI < used) {
                         char ch = line.charAt(endI);
-                        if (ch <= ' ' || ch == '<' || ch == '>' || ch == '"' || ch == ''' || ch == ')' || ch == ']') break;
+                        if (ch <= ' ' || ch == '<' || ch == '>' || ch == '"' || ch == '\'' || ch == ')' || ch == ']') break;
                         endI++;
                     }
                     while (endI > i && (line.charAt(endI - 1) == '.' || line.charAt(endI - 1) == ',' || line.charAt(endI - 1) == ';' || line.charAt(endI - 1) == ':')) {
