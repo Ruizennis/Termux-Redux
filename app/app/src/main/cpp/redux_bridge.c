@@ -1,3 +1,6 @@
+#include <sys/un.h>
+#include <sys/socket.h>
+#include <stddef.h>
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
@@ -41,70 +44,60 @@ static char *write_stdin_tmp(const char *pkg) {
 }
 
 static int call_provider(const char *pkg, const char *method, char **extras, int nextras, const char *tmp_file) {
-    char comp[192], reply[256], rep_extra[300], m_extra[96];
-    snprintf(comp, sizeof(comp), "%s/com.termux.redux.ReduxBridgeReceiver", pkg);
-    snprintf(reply, sizeof(reply), "/data/data/%s/cache/redux_rep_%ld", pkg, (long)getpid());
-    snprintf(rep_extra, sizeof(rep_extra), "reply:s:%s", reply);
-    snprintf(m_extra, sizeof(m_extra), "method:s:%s", method);
-    unlink(reply);
+    char sname[108];
+    int slen = snprintf(sname, sizeof(sname), "%s.bridge", pkg);
+    if (slen <= 0 || (size_t)slen >= sizeof(sname)) { if (tmp_file) unlink(tmp_file); return 1; }
 
-    char *argv[48];
-    int ac = 0;
-    argv[ac++] = "/system/bin/am";
-    argv[ac++] = "broadcast";
-    argv[ac++] = "-n";
-    argv[ac++] = comp;
-    argv[ac++] = "--es";
-    argv[ac++] = "method";
-    argv[ac++] = (char *)method;
-    argv[ac++] = "--es";
-    argv[ac++] = "reply";
-    argv[ac++] = reply;
-    for (int i = 0; i < nextras && ac < 44; i++) {
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) { if (tmp_file) unlink(tmp_file); fprintf(stderr, "redux-bridge: socket failed\n"); return 1; }
+
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    addr.sun_path[0] = '\0';
+    memcpy(addr.sun_path + 1, sname, (size_t)slen);
+    socklen_t addrlen = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + (size_t)slen);
+
+    if (connect(fd, (struct sockaddr *)&addr, addrlen) != 0) {
+        close(fd);
+        if (tmp_file) unlink(tmp_file);
+        fprintf(stderr, "redux-bridge: Redux app is not running\n");
+        return 1;
+    }
+
+    char line[2048];
+    int n = snprintf(line, sizeof(line), "method=%s\n", method);
+    if (n > 0) (void)write(fd, line, (size_t)n);
+    for (int i = 0; i < nextras; i++) {
         char *e = strdup(extras[i]);
         char *c1 = e ? strchr(e, ':') : NULL;
         char *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
         if (c1 && c2) {
             *c1 = '\0'; *c2 = '\0';
-            argv[ac++] = (c1[1] == 'b') ? "--ez" : "--es";
-            argv[ac++] = e;
-            argv[ac++] = c2 + 1;
+            n = snprintf(line, sizeof(line), "%s=%s\n", e, c2 + 1);
+            if (n > 0) (void)write(fd, line, (size_t)n);
+        }
+        free(e);
+    }
+    (void)write(fd, "\n", 1);
+    shutdown(fd, SHUT_WR);
+
+    size_t cap = 4096, len = 0;
+    char *buf = malloc(cap);
+    if (!buf) { close(fd); if (tmp_file) unlink(tmp_file); return 1; }
+    ssize_t r;
+    while ((r = read(fd, buf + len, cap - len - 1)) > 0) {
+        len += (size_t)r;
+        if (cap - len < 1024) {
+            cap *= 2;
+            char *tmp = realloc(buf, cap);
+            if (!tmp) break;
+            buf = tmp;
         }
     }
-    argv[ac] = NULL;
-    (void)rep_extra; (void)m_extra;
-
-    pid_t pid = fork();
-    if (pid < 0) return 1;
-    if (pid == 0) {
-        int devnull = open("/dev/null", O_WRONLY);
-        if (devnull >= 0) { dup2(devnull, STDOUT_FILENO); dup2(devnull, STDERR_FILENO); close(devnull); }
-        setenv("PATH", "/system/bin:/system/xbin", 1);
-        execv("/system/bin/am", argv);
-        _exit(127);
-    }
-    int status = 0;
-    waitpid(pid, &status, 0);
-
-    int max_wait = (!strcmp(method, "dialog")) ? 1200 : 60; /* x100ms */
-    int fd = -1;
-    for (int i = 0; i < max_wait; i++) {
-        fd = open(reply, O_RDONLY);
-        if (fd >= 0) break;
-        usleep(100000);
-    }
-    if (tmp_file) unlink(tmp_file);
-    if (fd < 0) {
-        fprintf(stderr, "redux-bridge: no response from app\n");
-        return 1;
-    }
-    char *buf = malloc(131072);
-    if (!buf) { close(fd); unlink(reply); return 1; }
-    size_t len = 0; ssize_t n;
-    while (len < 131071 && (n = read(fd, buf + len, 131071 - len)) > 0) len += (size_t)n;
     buf[len] = '\0';
     close(fd);
-    unlink(reply);
+    if (tmp_file) unlink(tmp_file);
 
     int ok = (len > 0 && buf[0] == '1');
     const char *body = (len >= 2 && buf[1] == '\n') ? buf + 2 : "";

@@ -304,9 +304,6 @@
             android:name="com.termux.redux.ReduxDialogActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <receiver
-            android:name="com.termux.redux.ReduxBridgeReceiver"
-            android:exported="false" />
     </application>
 
 </manifest>
