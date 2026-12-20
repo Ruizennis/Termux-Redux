@@ -185,7 +185,7 @@ static unsigned char *gzip_decompress(const unsigned char *in, size_t in_len, si
     return out;
 }
 
-static unsigned char *gzip_compress(const unsigned char *in, size_t in_len, size_t *out_len) {
+__attribute__((unused)) static unsigned char *gzip_compress(const unsigned char *in, size_t in_len, size_t *out_len) {
     z_stream zs;
     memset(&zs, 0, sizeof(zs));
     if (deflateInit2(&zs, 1, Z_DEFLATED, 16 + MAX_WBITS, 8, Z_DEFAULT_STRATEGY) != Z_OK) return NULL;
@@ -231,16 +231,9 @@ static int patch_member(const char *name, const unsigned char *in, size_t in_len
     if (!raw) return -1;
     size_t hits = replace_in_place(raw, raw_len);
     if (hits == 0) { free(raw); return 0; }
-    unsigned char *enc = NULL;
-    size_t enc_len = 0;
-    if (kind == 0) { enc = raw; enc_len = raw_len; raw = NULL; }
-    else if (kind == 1) enc = gzip_compress(raw, raw_len, &enc_len);
-    else if (kind == 2) enc = run_filter("/data/data/com.reduxD/files/usr/bin/xz", "-0T0", "-c", raw, raw_len, &enc_len);
-    else if (kind == 3) enc = run_filter("/data/data/com.reduxD/files/usr/bin/zstd", "-1T0", "-cq", raw, raw_len, &enc_len);
-    free(raw);
-    if (!enc) return -1;
-    *out_buf = enc;
-    *out_len = enc_len;
+    (void)kind;
+    *out_buf = raw;
+    *out_len = raw_len;
     return (int)hits;
 }
 
@@ -288,6 +281,10 @@ static int patch_deb(const char *path) {
         }
         char nhdr[60];
         memcpy(nhdr, hdr, 60);
+        if (owned_new) {
+            if (strncmp(name, "data.tar", 8) == 0) memcpy(nhdr, "data.tar        ", 16);
+            else if (strncmp(name, "control.tar", 11) == 0) memcpy(nhdr, "control.tar     ", 16);
+        }
         char nsz[16];
         snprintf(nsz, sizeof(nsz), "%-10zu", out_len);
         memcpy(nhdr + 48, nsz, 10);

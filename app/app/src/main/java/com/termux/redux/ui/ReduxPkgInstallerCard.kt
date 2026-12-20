@@ -40,12 +40,29 @@ object ReduxPkgInstaller {
     var progress by mutableFloatStateOf(0f); private set
     var logText by mutableStateOf(""); private set
     var skipped by mutableStateOf<List<String>>(emptyList()); private set
+    var skippedReasons by mutableStateOf>(emptyMap()); private set
+    var showRawLogs by mutableStateOf(false)
     private var activeJob: Job? = null
     private var activeProc: Process? = null
     private val patchedKeys = ConcurrentHashMap.newKeySet<String>()
 
+    private fun backupDpkgOld(prefix: String) {
+        val etc = File(prefix, "etc")
+        if (!etc.exists()) return
+        runCatching {
+            etc.walkTopDown().filter { it.isFile && it.name.endsWith(".dpkg-old") }.forEach { old ->
+                val bak = File(old.parentFile, old.name.removeSuffix(".dpkg-old") + ".bak")
+                if (bak.exists()) bak.delete()
+                old.renameTo(bak)
+            }
+        }
+    }
+
     private fun appendLog(app: Context, line: String) {
-        logText = (if (logText.isEmpty()) line else "$logText\n$line").lines().takeLast(60).joinToString("\n")
+        val noisy = line.startsWith("(Reading database") || line.startsWith("Preparing to unpack") || line.startsWith("Unpacking ") || line.startsWith("Selecting previously unselected")
+        if (showRawLogs || !noisy) {
+            logText = (if (logText.isEmpty()) line else "$logText\n$line").lines().takeLast(60).joinToString("\n")
+        }
         ReduxDebPatcher.appendLog(app, ReduxDebPatcher.setupLogFile(app), line)
     }
 
@@ -57,7 +74,10 @@ object ReduxPkgInstaller {
                 withContext(Dispatchers.Main) { appendLog(app, "ERROR: apt-get missing (bootstrap incomplete)") }
                 return@withContext -1
             }
-            val pb = ProcessBuilder(listOf(apt.absolutePath) + args).redirectErrorStream(true)
+            val extra = if (args.firstOrNull() in setOf("install", "upgrade")) {
+                listOf("-o", "Dpkg::Options::=--force-confdef", "-o", "Dpkg::Options::=--force-confnew")
+            } else emptyList()
+            val pb = ProcessBuilder(listOf(apt.absolutePath) + extra + args).redirectErrorStream(true).redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
             pb.directory(File(TermuxConstants.TERMUX_HOME_DIR_PATH))
             pb.environment().apply {
                 put("PREFIX", prefix)
@@ -239,6 +259,7 @@ object ReduxPkgInstaller {
             } finally {
                 ReduxPowerManager.endJob(app)
                 updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
+                backupDpkgOld(TermuxConstants.TERMUX_PREFIX_DIR_PATH)
                 runCatching { runApt(app, listOf("clean")) }
                 withContext(Dispatchers.Main) { running = false }
             }
