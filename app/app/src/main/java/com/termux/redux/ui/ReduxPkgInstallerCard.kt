@@ -1,5 +1,7 @@
 package com.termux.redux.ui
 
+import com.termux.redux.ReduxPowerManager
+
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -117,6 +119,7 @@ object ReduxPkgInstaller {
         val netOpts = listOf("-o", "Acquire::http::Pipeline-Depth=5", "-o", "Acquire::Retries=3")
         activeJob = scope.launch {
             try {
+                ReduxPowerManager.beginJob(app)
                 ReduxDebPatcher.ensureAptHook(app)
                 withContext(Dispatchers.Main) { status = "Updating package lists..." }
                 runApt(app, listOf("update", "-y") + netOpts)
@@ -182,6 +185,7 @@ object ReduxPkgInstaller {
                     appendLog(app, "CRASH GUARD: ${e.message}")
                 }
             } finally {
+                ReduxPowerManager.endJob(app)
                 withContext(Dispatchers.Main) { running = false }
             }
         }

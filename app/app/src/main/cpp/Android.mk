@@ -12,3 +12,11 @@ LOCAL_SRC_FILES := redux_deb_hook.c
 LOCAL_LDLIBS := -lz
 LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Werror -Os -fno-stack-protector
 include $(BUILD_EXECUTABLE)
+
+include $(CLEAR_VARS)
+LOCAL_MODULE := redux_bridge
+LOCAL_MODULE_FILENAME := libredux_bridge
+LOCAL_MODULE_SUFFIX := .so
+LOCAL_SRC_FILES := redux_bridge.c
+LOCAL_CFLAGS := -std=c11 -Wall -Wextra -Werror -Os -fno-stack-protector
+include $(BUILD_EXECUTABLE)

@@ -295,6 +295,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/redux_file_paths" />
         </provider>
+        <provider
+            android:name="com.termux.redux.ReduxBridgeProvider"
+            android:authorities="${TERMUX_PACKAGE_NAME}.bridge"
+            android:exported="false" />
+        <activity
+            android:name="com.termux.redux.ReduxDialogActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
     </application>
 
 </manifest>

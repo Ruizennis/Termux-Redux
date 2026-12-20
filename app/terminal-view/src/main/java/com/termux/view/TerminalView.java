@@ -506,8 +506,56 @@ public final class TerminalView extends View {
 
         mEmulator.clearScrollCounter();
 
-        invalidate();
-        if (mAccessibilityEnabled) setContentDescription(getText());
+        requestReduxRedraw();
+    }
+
+    private boolean mReduxBgDirty = false;
+    private boolean mReduxRedrawScheduled = false;
+    private long mReduxLastDrawMs = 0L;
+    private final Runnable mReduxRedrawRunnable = new Runnable() {
+        @Override
+        public void run() {
+            mReduxRedrawScheduled = false;
+            if (getWindowVisibility() != VISIBLE || !isShown()) {
+                mReduxBgDirty = true;
+                return;
+            }
+            mReduxLastDrawMs = android.os.SystemClock.uptimeMillis();
+            mReduxBgDirty = false;
+            invalidate();
+            if (mAccessibilityEnabled && mEmulator != null) setContentDescription(getText());
+        }
+    };
+
+    private void requestReduxRedraw() {
+        if (getWindowVisibility() != VISIBLE || !isShown()) {
+            mReduxBgDirty = true;
+            return;
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        long minInterval = 16L;
+        android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        if (pm != null && pm.isPowerSaveMode()) minInterval = 50L;
+        long elapsed = now - mReduxLastDrawMs;
+        if (elapsed >= minInterval && !mReduxRedrawScheduled) {
+            mReduxLastDrawMs = now;
+            mReduxBgDirty = false;
+            invalidate();
+            if (mAccessibilityEnabled && mEmulator != null) setContentDescription(getText());
+        } else if (!mReduxRedrawScheduled) {
+            mReduxRedrawScheduled = true;
+            postDelayed(mReduxRedrawRunnable, Math.max(4L, minInterval - elapsed));
+        }
+    }
+
+    @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (visibility == VISIBLE && mReduxBgDirty) {
+            mReduxBgDirty = false;
+            mReduxLastDrawMs = android.os.SystemClock.uptimeMillis();
+            invalidate();
+        }
     }
 
     /** This must be called by the hosting activity in {@link Activity#onContextMenuClosed(Menu)}
@@ -1469,6 +1517,8 @@ public final class TerminalView extends View {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeCallbacks(mReduxRedrawRunnable);
+        mReduxRedrawScheduled = false;
 
         if (mTextSelectionCursorController != null) {
             // Might solve the following exception
