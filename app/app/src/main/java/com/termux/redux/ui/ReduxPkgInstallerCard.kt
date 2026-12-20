@@ -227,22 +227,16 @@ object ReduxPkgInstaller {
                         }
                         val dlCode = runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + chunk)
                         if (dlCode == 0) {
-                            // patched via DPkg::Pre-Install-Pkgs hook
-                            val instCode = runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + chunk)
-                            if (instCode == 0) {
-                                completed += chunk.size
-                                withContext(Dispatchers.Main) { progress = completed.toFloat() / total }
-                                return@forEach
-                            }
+                            completed += chunk.size
+                            withContext(Dispatchers.Main) { progress = completed.toFloat() / total }
+                            return@forEach
                         }
                         chunk.forEach { pkg ->
                             withContext(Dispatchers.Main) {
                                 status = "Installing (${completed + 1}/$total): $pkg"
                                 progress = (completed + 1f) / total
                             }
-                            runApt(app, listOf("install", "-y", "-d") + netOpts + pkg)
-                            patchCachedDebs(app, pkg)
-                            if (runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io", pkg)) != 0) {
+                            if (runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + pkg) != 0) {
                                 failed.add(pkg)
                             }
                             completed++
@@ -253,17 +247,8 @@ object ReduxPkgInstaller {
                         skipped = failed; done = true; progress = 1f
                         status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
                     }
-                } catch (e: CancellationException) {
-                    withContext(Dispatchers.Main) { status = "Cancelled." }
-                } catch (e: Throwable) {
-                    withContext(Dispatchers.Main) {
-                        status = "Failed: ${e.message}"
-                        appendLog(app, "CRASH GUARD: ${e.message}")
-                    }
-                } finally {
-                    ReduxPowerManager.endJob(app)
-                    updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
                 }
+
                 if (transferPip) {
                     val pipList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt")
                     val pipBin = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin/pip")
@@ -286,6 +271,18 @@ object ReduxPkgInstaller {
                 backupDpkgOld(TermuxConstants.TERMUX_PREFIX_DIR_PATH)
                 runCatching { runApt(app, listOf("clean")) }
                 withContext(Dispatchers.Main) { running = false }
+            } catch (e: CancellationException) {
+                    withContext(Dispatchers.Main) { status = "Cancelled." }
+                    throw e
+            } catch (e: Throwable) {
+                    withContext(Dispatchers.Main) {
+                        status = "Failed: ${e.message}"
+                        appendLog(app, "CRASH GUARD: ${e.message}")
+                    }
+            } finally {
+                    ReduxPowerManager.endJob(app)
+                    updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
+                }
             }
         }
     }
