@@ -262,6 +262,9 @@ object ReduxPkgInstaller {
                                 .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
                             pb.environment()["PREFIX"] = TermuxConstants.TERMUX_PREFIX_DIR_PATH
                             pb.environment()["HOME"] = TermuxConstants.TERMUX_HOME_DIR_PATH
+                            pb.environment()["PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/bin:/system/bin"
+                            pb.environment()["LD_LIBRARY_PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/lib"
+                            pb.environment()["TMPDIR"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/tmp"
                             val pr = pb.start()
                             pr.inputStream.bufferedReader().forEachLine { l -> if (l.isNotBlank()) runCatching { appendLog(app, l) } }
                             pr.waitFor()
