@@ -285,7 +285,7 @@ object ReduxPkgInstaller {
                 }
             }
         }
-    }
+    
 
     fun cancel() {
         activeProc?.destroy()
