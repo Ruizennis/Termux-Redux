@@ -257,7 +257,7 @@ object ReduxPkgInstaller {
                     } else if (pipList.exists() && pipBin.exists()) {
                         withContext(Dispatchers.Main) { status = "Restoring pip packages..." }
                         runCatching {
-                            val skipped = mutableListOf()
+                            val skipped = mutableListOf("").apply { clear() }
                             var reqLines = pipList.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
                             val tmpReq = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "tmp/redux-pip.txt")
                             tmpReq.parentFile?.mkdirs()
