@@ -40,7 +40,6 @@ object ReduxPkgInstaller {
     var progress by mutableFloatStateOf(0f); private set
     var logText by mutableStateOf(""); private set
     var skipped by mutableStateOf<List<String>>(emptyList()); private set
-    var skippedReasons by mutableStateOf>(emptyMap()); private set
     var showRawLogs by mutableStateOf(false)
     private var activeJob: Job? = null
     private var activeProc: Process? = null
