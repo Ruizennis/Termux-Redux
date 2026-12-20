@@ -153,7 +153,8 @@ fun ReduxSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             // --- Updates Card (matches Screenshot 1) ---
-            ReduxCard(title = "App Updates (Workflow Artifacts)") {
+            Text("SYSTEM & UPDATES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+            ReduxCard(title = "Updates") {
                 OutlinedTextField(
                     value = githubRepo,
                     onValueChange = {
@@ -204,6 +205,7 @@ fun ReduxSettingsScreen(
             }
 
             // --- Display & Material You Card ---
+            Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
             ReduxCard(title = "Display & Material You") {
                 Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -300,6 +302,7 @@ fun ReduxSettingsScreen(
             }
 
             // --- Styling Card (merged Termux:Styling) ---
+            Text("TERMINAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
             ReduxCard(title = "Terminal Styling") {
                 ActionRow(
                     icon = Icons.Rounded.ColorLens,
@@ -349,7 +352,48 @@ fun ReduxSettingsScreen(
             ReduxLogsCard()
 
             // --- Background Card (terminal only) ---
-            ReduxCard(title = "Background (Terminal)") {
+            ReduxCard(title = "Clickable Links") {
+                var hl by remember { mutableStateOf(ReduxPrefs.highlightLinks) }
+                var selectedHex by remember { mutableStateOf(ReduxPrefs.linkColorHex) }
+                val presets = listOf(
+                    "Light Blue" to "#64B5F6",
+                    "Cyan" to "#4DD0E1",
+                    "Mint" to "#81C784",
+                    "Lavender" to "#B39DDB",
+                    "Amber" to "#FFD54F",
+                )
+                SwitchRow(
+                    icon = Icons.Rounded.Palette,
+                    title = "Underline clickable URLs",
+                    subtitle = "Double-tap any http:// or https:// link to open it",
+                    checked = hl,
+                    onCheckedChange = {
+                        hl = it
+                        ReduxPrefs.save(context) { putBoolean("highlight_links", it) }
+                        com.termux.redux.ReduxLinks.applyPrefs(context)
+                    },
+                )
+                if (hl) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    ) {
+                        presets.forEach { (label, hex) ->
+                            FilterChip(
+                                selected = selectedHex.equals(hex, ignoreCase = true),
+                                onClick = {
+                                    selectedHex = hex
+                                    ReduxPrefs.save(context) { putString("link_color_hex", hex) }
+                                    com.termux.redux.ReduxLinks.applyPrefs(context)
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            ReduxCard(title = "Terminal Background") {
                 SwitchRow(
                     icon = Icons.Rounded.Wallpaper,
                     title = "Translucent wallpaper mode",
@@ -422,7 +466,8 @@ fun ReduxSettingsScreen(
             }
 
             // --- Setup & Migration Card ---
-            ReduxCard(title = "Setup & Migration") {
+            Text("DATA & LOGS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+            ReduxCard(title = "Setup & Backup") {
                 ActionRow(
                     icon = Icons.Rounded.PhonelinkSetup,
                     title = "Import from another Termux",
@@ -432,7 +477,7 @@ fun ReduxSettingsScreen(
             }
 
             // --- Core Termux Preferences Card ---
-            ReduxCard(title = "Core Termux Preferences") {
+            ReduxCard(title = "Advanced Termux Preferences") {
                 ActionRow(Icons.Rounded.Terminal, "Terminal & I/O", "Extra keys, keyboard, debugging") {
                     onOpenLegacySection("termux")
                 }

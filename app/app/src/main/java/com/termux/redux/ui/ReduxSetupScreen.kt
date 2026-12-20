@@ -292,7 +292,7 @@ private suspend fun importTarGz(
 
     runCatching {
         context.contentResolver.openInputStream(uri)?.use { raw ->
-            GZIPInputStream(BufferedInputStream(raw)).use { tar ->
+            GZIPInputStream(BufferedInputStream(raw, 262144), 262144).use { tar ->
                 val header = ByteArray(512)
                 var pendingLongName: String? = null
                 var pendingLongLink: String? = null
