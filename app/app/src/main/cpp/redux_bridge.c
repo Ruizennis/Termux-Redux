@@ -88,6 +88,7 @@ static int call_provider(const char *pkg, const char *method, char **extras, int
         dup2(fds[1], STDOUT_FILENO);
         dup2(fds[1], STDERR_FILENO);
         close(fds[1]);
+        setenv("PATH", "/system/bin:/system/xbin", 1);
         execv("/system/bin/content", argv);
         _exit(127);
     }

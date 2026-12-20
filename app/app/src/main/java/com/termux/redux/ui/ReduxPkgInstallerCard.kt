@@ -88,7 +88,7 @@ object ReduxPkgInstaller {
             ?: return@coroutineScope
         if (debs.isEmpty()) return@coroutineScope
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-        val sem = Semaphore(threads)
+        val sem = Semaphore(1)
         val counter = AtomicInteger(0)
         debs.map { deb ->
             async(Dispatchers.IO) {
