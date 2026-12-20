@@ -84,7 +84,7 @@ fun ReduxMirrorCard() {
         }.getOrDefault("")
         mutableStateOf(cur.ifEmpty { BUILTIN_MIRRORS.first().url })
     }
-    var latencies by remember { mutableStateOf(mapOf("" to 0L) - "") }
+    var latencies by remember { mutableStateOf(mapOf("" to 0) - "") }
     var testing by remember { mutableStateOf(false) }
     var applying by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
