@@ -181,7 +181,7 @@ object ReduxPkgInstaller {
         if (running) return
         val app = ctx.applicationContext
         val pkgFile = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt")
-        if (!pkgFile.exists()) { status = "pkg-list.txt not found."; return }
+        if (transferPkg && !pkgFile.exists()) { status = "pkg-list.txt not found."; return }
         val pkgs = runCatching {
             pkgFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
         }.getOrElse { status = "Read error: ${it.message}"; return }
@@ -193,79 +193,83 @@ object ReduxPkgInstaller {
                 ReduxPowerManager.beginJob(app)
                 updateNotif(app, "Installing ${pkgs.size} packages — tap to resume view", true)
                 ReduxDebPatcher.ensureAptHook(app)
-                withContext(Dispatchers.Main) { status = "Updating package lists..." }
-                runApt(app, listOf("update", "-y") + netOpts)
-
-                withContext(Dispatchers.Main) { status = "Downloading base upgrades..." }
-                runApt(app, listOf("upgrade", "-y", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts)
-
-                val repoPkgs = pkgs.filter { it == "tur-repo" || it == "glibc-repo" }
-                val installed = runCatching {
-                    val pb = ProcessBuilder("${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/bin/dpkg-query", "-W", "-f=${'$'}{Package}|${'$'}{Status}\n")
-                    val pr = pb.start()
-                    val lines = pr.inputStream.bufferedReader().readLines()
-                    pr.waitFor()
-                    lines.filter { it.endsWith("install ok installed") }.map { it.substringBefore("|") }.toSet()
-                }.getOrDefault(emptySet())
-                val restPkgs = pkgs.filter { it != "tur-repo" && it != "glibc-repo" && it !in installed }
-                withContext(Dispatchers.Main) { appendLog(app, "Skipping ${pkgs.size - repoPkgs.size - restPkgs.size} already-installed package(s).") }
-                val failed = mutableListOf<String>()
-
-                if (repoPkgs.isNotEmpty()) {
-                    withContext(Dispatchers.Main) { status = "Installing repos: ${repoPkgs.joinToString(", ")}" }
-                    runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + repoPkgs)
+                if (transferPkg) {
+                    withContext(Dispatchers.Main) { status = "Updating package lists..." }
                     runApt(app, listOf("update", "-y") + netOpts)
-                }
 
-                val total = restPkgs.size.coerceAtLeast(1)
-                var completed = 0
-                restPkgs.chunked(50).forEach { chunk ->
-                    withContext(Dispatchers.Main) {
-                        status = "Downloading batch (${completed + 1}-${(completed + chunk.size).coerceAtMost(total)}/$total)..."
-                        progress = completed.toFloat() / total
+                    withContext(Dispatchers.Main) { status = "Downloading base upgrades..." }
+                    runApt(app, listOf("upgrade", "-y", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts)
+
+                    val repoPkgs = pkgs.filter { it == "tur-repo" || it == "glibc-repo" }
+                    val installed = runCatching {
+                        val pb = ProcessBuilder("${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/bin/dpkg-query", "-W", "-f=${'$'}{Package}|${'$'}{Status}\n")
+                        val pr = pb.start()
+                        val lines = pr.inputStream.bufferedReader().readLines()
+                        pr.waitFor()
+                        lines.filter { it.endsWith("install ok installed") }.map { it.substringBefore("|") }.toSet()
+                    }.getOrDefault(emptySet())
+                    val restPkgs = pkgs.filter { it != "tur-repo" && it != "glibc-repo" && it !in installed }
+                    withContext(Dispatchers.Main) { appendLog(app, "Skipping ${pkgs.size - repoPkgs.size - restPkgs.size} already-installed package(s).") }
+                    val failed = mutableListOf<String>()
+
+                    if (repoPkgs.isNotEmpty()) {
+                        withContext(Dispatchers.Main) { status = "Installing repos: ${repoPkgs.joinToString(", ")}" }
+                        runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + repoPkgs)
+                        runApt(app, listOf("update", "-y") + netOpts)
                     }
-                    val dlCode = runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + chunk)
-                    if (dlCode == 0) {
-                        // patched via DPkg::Pre-Install-Pkgs hook
-                        val instCode = runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + chunk)
-                        if (instCode == 0) {
-                            completed += chunk.size
-                            withContext(Dispatchers.Main) { progress = completed.toFloat() / total }
-                            return@forEach
-                        }
-                    }
-                    chunk.forEach { pkg ->
+
+                    val total = restPkgs.size.coerceAtLeast(1)
+                    var completed = 0
+                    restPkgs.chunked(50).forEach { chunk ->
                         withContext(Dispatchers.Main) {
-                            status = "Installing (${completed + 1}/$total): $pkg"
-                            progress = (completed + 1f) / total
+                            status = "Downloading batch (${completed + 1}-${(completed + chunk.size).coerceAtMost(total)}/$total)..."
+                            progress = completed.toFloat() / total
                         }
-                        runApt(app, listOf("install", "-y", "-d") + netOpts + pkg)
-                        patchCachedDebs(app, pkg)
-                        if (runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io", pkg)) != 0) {
-                            failed.add(pkg)
+                        val dlCode = runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + chunk)
+                        if (dlCode == 0) {
+                            // patched via DPkg::Pre-Install-Pkgs hook
+                            val instCode = runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + chunk)
+                            if (instCode == 0) {
+                                completed += chunk.size
+                                withContext(Dispatchers.Main) { progress = completed.toFloat() / total }
+                                return@forEach
+                            }
                         }
-                        completed++
+                        chunk.forEach { pkg ->
+                            withContext(Dispatchers.Main) {
+                                status = "Installing (${completed + 1}/$total): $pkg"
+                                progress = (completed + 1f) / total
+                            }
+                            runApt(app, listOf("install", "-y", "-d") + netOpts + pkg)
+                            patchCachedDebs(app, pkg)
+                            if (runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io", pkg)) != 0) {
+                                failed.add(pkg)
+                            }
+                            completed++
+                        }
                     }
-                }
 
-                withContext(Dispatchers.Main) {
-                    skipped = failed; done = true; progress = 1f
-                    status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
+                    withContext(Dispatchers.Main) {
+                        skipped = failed; done = true; progress = 1f
+                        status = if (failed.isEmpty()) "All ${pkgs.size} packages installed!" else "Done — skipped ${failed.size} package(s)."
+                    }
+                } catch (e: CancellationException) {
+                    withContext(Dispatchers.Main) { status = "Cancelled." }
+                } catch (e: Throwable) {
+                    withContext(Dispatchers.Main) {
+                        status = "Failed: ${e.message}"
+                        appendLog(app, "CRASH GUARD: ${e.message}")
+                    }
+                } finally {
+                    ReduxPowerManager.endJob(app)
+                    updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
                 }
-            } catch (e: CancellationException) {
-                withContext(Dispatchers.Main) { status = "Cancelled." }
-            } catch (e: Throwable) {
-                withContext(Dispatchers.Main) {
-                    status = "Failed: ${e.message}"
-                    appendLog(app, "CRASH GUARD: ${e.message}")
-                }
-            } finally {
-                ReduxPowerManager.endJob(app)
-                updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
                 if (transferPip) {
                     val pipList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt")
                     val pipBin = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin/pip")
-                    if (pipList.exists() && pipBin.exists()) {
+                    if (!pipList.exists()) {
+                        withContext(Dispatchers.Main) { appendLog(app, "No ~/pip-list.txt found — export with: pip freeze > ~/pip-list.txt") }
+                    } else if (pipList.exists() && pipBin.exists()) {
                         withContext(Dispatchers.Main) { status = "Restoring pip packages..." }
                         runCatching {
                             val pb = ProcessBuilder(pipBin.absolutePath, "install", "--break-system-packages", "-r", pipList.absolutePath)
@@ -343,6 +347,14 @@ fun ReduxPkgInstallerCard() {
                     enabled = !running
                 )
             }
+
+            val hasPkgList = remember { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").exists() }
+            val hasPipList = remember { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt").exists() }
+            Text(
+                "Found: pkg-list.txt ${if (hasPkgList) "✓" else "✗"}  •  pip-list.txt ${if (hasPipList) "✓" else "✗"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
