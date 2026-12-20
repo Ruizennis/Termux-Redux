@@ -174,10 +174,7 @@ object ReduxPkgInstaller {
                 runApt(app, listOf("update", "-y") + netOpts)
 
                 withContext(Dispatchers.Main) { status = "Downloading base upgrades..." }
-                runApt(app, listOf("upgrade", "-y", "-d", "-o", "Dpkg::Options::=--force-confold") + netOpts)
-                patchCachedDebs(app, "base")
-                withContext(Dispatchers.Main) { status = "Upgrading base packages..." }
-                runApt(app, listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io"))
+                runApt(app, listOf("upgrade", "-y", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts)
 
                 val repoPkgs = pkgs.filter { it == "tur-repo" || it == "glibc-repo" }
                 val installed = runCatching {
@@ -193,9 +190,7 @@ object ReduxPkgInstaller {
 
                 if (repoPkgs.isNotEmpty()) {
                     withContext(Dispatchers.Main) { status = "Installing repos: ${repoPkgs.joinToString(", ")}" }
-                    runApt(app, listOf("install", "-y", "-d") + netOpts + repoPkgs)
-                    patchCachedDebs(app, "repos")
-                    runApt(app, listOf("install", "-y", "--no-download") + repoPkgs)
+                    runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + repoPkgs)
                     runApt(app, listOf("update", "-y") + netOpts)
                 }
 
@@ -206,9 +201,9 @@ object ReduxPkgInstaller {
                         status = "Downloading batch (${completed + 1}-${(completed + chunk.size).coerceAtMost(total)}/$total)..."
                         progress = completed.toFloat() / total
                     }
-                    val dlCode = runApt(app, listOf("install", "-y", "-d") + netOpts + chunk)
+                    val dlCode = runApt(app, listOf("install", "-y", "-o", "Dpkg::Options::=--force-unsafe-io") + netOpts + chunk)
                     if (dlCode == 0) {
-                        patchCachedDebs(app, "batch")
+                        // patched via DPkg::Pre-Install-Pkgs hook
                         val instCode = runApt(app, listOf("install", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io") + chunk)
                         if (instCode == 0) {
                             completed += chunk.size
