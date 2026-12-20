@@ -490,12 +490,6 @@ fun ReduxSettingsScreen(
                 }
                 "backup" -> {
             ReduxCard(title = "Setup & Backup") {
-                SwitchRow(
-                    icon = Icons.Rounded.Terminal,
-                    title = "Expert mode",
-                    subtitle = "Show raw apt/dpkg logs by default in the installer",
-                    }
-                )
                 ActionRow(
                     icon = Icons.Rounded.PhonelinkSetup,
                     title = "Import from another Termux",
