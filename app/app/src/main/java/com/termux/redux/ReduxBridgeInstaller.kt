@@ -26,6 +26,19 @@ object ReduxBridgeInstaller {
         REDUX_CMDS.forEach { link(bin, File(binDir, it)) }
         TERMUX_ALIASES.forEach { link(bin, File(localBinDir, it)) }
 
+        val openUrl = File(localBinDir, "termux-open-url")
+        runCatching {
+            val txt = "#!/bin/sh\nexec redux-open \"\$@\"\n"
+            if (!openUrl.exists() || openUrl.readText() != txt) { openUrl.writeText(txt); openUrl.setExecutable(true, false) }
+        }
+        val notifyBin = File(binDir, "redux-notify")
+        if (notifyBin.exists()) {
+            val tNotif = File(localBinDir, "termux-notification")
+            runCatching {
+                val txt = "#!/bin/sh\nexec redux-notify \"\$@\"\n"
+                if (!tNotif.exists() || tNotif.readText() != txt) { tNotif.writeText(txt); tNotif.setExecutable(true, false) }
+            }
+        }
         val profileD = File(prefix, "etc/profile.d").apply { mkdirs() }
         val sh = File(profileD, "redux-local-bin.sh")
         val content = "case \":\$PATH:\" in *:\$PREFIX/local/bin:*) ;; *) export PATH=\"\$PREFIX/local/bin:\$PATH\" ;; esac\n"

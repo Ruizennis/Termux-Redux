@@ -75,7 +75,6 @@ fun ReduxSettingsScreen(
     var hideStatusBar by remember { mutableStateOf(ReduxPrefs.hideStatusBar) }
     var hideNavBar by remember { mutableStateOf(ReduxPrefs.hideNavBar) }
     var doubleBackToExit by remember { mutableStateOf(ReduxPrefs.doubleBackToExit) }
-    var osc52Enabled by remember { mutableStateOf(ReduxPrefs.osc52Enabled) }
     var githubRepo by remember { mutableStateOf(ReduxPrefs.githubRepo) }
     var githubPat by remember { mutableStateOf(ReduxPrefs.githubPat) }
     var updateStatus by remember { mutableStateOf("Checks latest successful workflow artifact") }
@@ -148,12 +147,10 @@ fun ReduxSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,),
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) { padding ->
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -420,20 +417,6 @@ fun ReduxSettingsScreen(
                 }
             }
 
-            // --- Clipboard & OSC52 Card ---
-            ReduxCard(title = "Clipboard & OSC52") {
-                SwitchRow(
-                    icon = Icons.Rounded.ContentCopy,
-                    title = "Allow OSC52 read/write",
-                    subtitle = "10 MB read/write buffer (no Termux:API needed)",
-                    checked = osc52Enabled,
-                    onCheckedChange = {
-                        osc52Enabled = it
-                        ReduxPrefs.save(context) { putBoolean("osc52_enabled", it) }
-                    },
-                )
-            }
-
             // --- App Icon Card ---
             ReduxCard(title = "App Icon") {
                 ActionRow(
@@ -503,44 +486,6 @@ fun ReduxSettingsScreen(
                 }
                 "backup" -> {
             ReduxCard(title = "Setup & Backup") {
-                SwitchRow(
-                    icon = Icons.Rounded.Terminal,
-                    title = "Expert mode",
-                    subtitle = "Show raw apt/dpkg logs by default in the installer",
-                    checked = ReduxPrefs.expertMode,
-                    onCheckedChange = {
-                        ReduxPrefs.save(context) { putBoolean("expert_mode", it) }
-                    }
-                )
-                ActionRow(
-                    icon = Icons.Rounded.PhonelinkSetup,
-                    title = "Import from another Termux",
-                    subtitle = "Copy export command & import .tar.gz backup",
-                    onClick = { showSetupWizard = true },
-                )
-            }
-
-
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-
-    if (showIconDialog) {
-        AlertDialog(
-            onDismissRequest = { showIconDialog = false },
-            title = { Text("App icon", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        "Select an icon for this app on the home screen and app drawer.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    com.termux.redux.ReduxIconManager.options.chunked(2).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             rowItems.forEach { opt ->

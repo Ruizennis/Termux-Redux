@@ -2,7 +2,9 @@ package com.termux.redux.ui
 
 import android.content.Context
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -25,15 +27,27 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
-private data class MirrorEntry(val name: String, val url: String, val custom: Boolean = false)
+private data class MirrorEntry(
+    val name: String,
+    val url: String,
+    val region: String,
+    val custom: Boolean = false,
+)
+
+private val MIRROR_REGIONS = listOf("All", "Default", "North America", "Europe", "Asia", "Oceania", "Custom")
 
 private val BUILTIN_MIRRORS = listOf(
-    MirrorEntry("Cloudflare CDN (Default)", "https://packages-cf.termux.dev/apt/termux-main"),
-    MirrorEntry("Official Termux", "https://packages.termux.dev/apt/termux-main"),
-    MirrorEntry("UC Berkeley (OCF)", "https://mirrors.ocf.berkeley.edu/termux/termux-main"),
-    MirrorEntry("Grimler (Europe)", "https://grimler.se/termux/termux-main"),
-    MirrorEntry("Tuna (China)", "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main"),
-    MirrorEntry("PlugDev (France)", "https://mirrors.de.sahilister.net/termux/termux-main")
+    MirrorEntry("Cloudflare CDN (Default)", "https://packages-cf.termux.dev/apt/termux-main", "Default"),
+    MirrorEntry("Official Termux", "https://packages.termux.dev/apt/termux-main", "Default"),
+    MirrorEntry("UC Berkeley OCF", "https://mirrors.ocf.berkeley.edu/termux/termux-main", "North America"),
+    MirrorEntry("Freedif (NA)", "https://mirror.freedif.org/termux/termux-main", "North America"),
+    MirrorEntry("Grimler (Sweden)", "https://grimler.se/termux/termux-main", "Europe"),
+    MirrorEntry("PlugDev (France)", "https://mirrors.de.sahilister.net/termux/termux-main", "Europe"),
+    MirrorEntry("FAU (Germany)", "https://ftp.fau.de/termux/termux-main", "Europe"),
+    MirrorEntry("Tuna (China)", "https://mirrors.tuna.tsinghua.edu.cn/termux/apt/termux-main", "Asia"),
+    MirrorEntry("USTC (China)", "https://mirrors.ustc.edu.cn/termux/apt/termux-main", "Asia"),
+    MirrorEntry("KHU (South Korea)", "https://mirror.khu.ac.kr/termux/termux-main", "Asia"),
+    MirrorEntry("AARNet (Australia)", "https://mirror.aarnet.edu.au/pub/termux/termux-main", "Oceania"),
 )
 
 private fun loadCustomMirrors(ctx: Context): List<MirrorEntry> {
@@ -42,7 +56,7 @@ private fun loadCustomMirrors(ctx: Context): List<MirrorEntry> {
     if (raw.isBlank()) return emptyList()
     return raw.lines().mapNotNull { line ->
         val parts = line.split("|", limit = 2)
-        if (parts.size == 2 && parts[1].startsWith("http")) MirrorEntry(parts[0], parts[1], custom = true)
+        if (parts.size == 2 && parts[1].startsWith("http")) MirrorEntry(parts[0], parts[1], "Custom", custom = true)
         else null
     }
 }
@@ -75,7 +89,9 @@ fun ReduxMirrorCard() {
     val sourcesFile = remember { File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "etc/apt/sources.list") }
 
     var customMirrors by remember { mutableStateOf(loadCustomMirrors(context)) }
+    var selectedRegion by remember { mutableStateOf("All") }
     val allMirrors = BUILTIN_MIRRORS + customMirrors
+    val visibleMirrors = if (selectedRegion == "All") allMirrors else allMirrors.filter { it.region == selectedRegion }
 
     var selectedUrl by remember {
         val cur = runCatching {
@@ -90,21 +106,35 @@ fun ReduxMirrorCard() {
     var status by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
 
-    ReduxCard(title = "Mirror Manager") {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            MIRROR_REGIONS.forEach { region ->
+                FilterChip(
+                    selected = selectedRegion == region,
+                    onClick = { selectedRegion = region },
+                    label = { Text(region) },
+                    shape = RoundedCornerShape(50),
+                )
+            }
+        }
+
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            allMirrors.forEachIndexed { idx, m ->
+            visibleMirrors.forEachIndexed { idx, m ->
                 val active = selectedUrl.trimEnd('/') == m.url.trimEnd('/')
                 val ms = latencies[m.url]
                 val topR = if (idx == 0) 20.dp else 4.dp
-                val botR = if (idx == allMirrors.lastIndex) 20.dp else 4.dp
+                val botR = if (idx == visibleMirrors.lastIndex) 20.dp else 4.dp
                 Surface(
                     shape = RoundedCornerShape(topStart = topR, topEnd = topR, bottomStart = botR, bottomEnd = botR),
                     color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
-                    modifier = Modifier.fillMaxWidth().clickable { selectedUrl = m.url }
+                    modifier = Modifier.fillMaxWidth().clickable { selectedUrl = m.url },
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(m.name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal)
@@ -115,7 +145,7 @@ fun ReduxMirrorCard() {
                                 if (ms > 0) "${ms}ms" else "err",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (ms > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(end = 6.dp)
+                                modifier = Modifier.padding(end = 6.dp),
                             )
                         }
                         if (m.custom) {
@@ -134,22 +164,21 @@ fun ReduxMirrorCard() {
             }
         }
 
-        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             OutlinedButton(
                 onClick = {
                     testing = true
                     status = "Testing mirrors..."
                     scope.launch(Dispatchers.IO) {
-                        val results = allMirrors.map { m ->
+                        val results = visibleMirrors.map { m ->
                             async { m.url to pingMirrorMs(m.url) }
                         }.awaitAll().toMap()
                         val best = results.filterValues { it > 0 }.minByOrNull { it.value }
                         withContext(Dispatchers.Main) {
-                            latencies = results
+                            latencies = latencies + results
                             testing = false
                             if (best != null) {
-                                val name = allMirrors.firstOrNull { it.url == best.key }?.name ?: best.key
+                                val name = visibleMirrors.firstOrNull { it.url == best.key }?.name ?: best.key
                                 status = "Fastest: $name (${best.value}ms)"
                             } else {
                                 status = "No mirrors responded"
@@ -157,9 +186,9 @@ fun ReduxMirrorCard() {
                         }
                     }
                 },
-                enabled = !testing && !applying,
+                enabled = !testing && !applying && visibleMirrors.isNotEmpty(),
                 shape = RoundedCornerShape(50),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -168,7 +197,7 @@ fun ReduxMirrorCard() {
             OutlinedButton(
                 onClick = { showAdd = true },
                 enabled = !applying,
-                shape = RoundedCornerShape(50)
+                shape = RoundedCornerShape(50),
             ) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
@@ -176,7 +205,6 @@ fun ReduxMirrorCard() {
             }
         }
 
-        Spacer(Modifier.height(8.dp))
         Button(
             onClick = {
                 applying = true
@@ -204,12 +232,11 @@ fun ReduxMirrorCard() {
             },
             enabled = !applying,
             shape = RoundedCornerShape(50),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Text(if (applying) "Updating..." else "Apply & update", fontWeight = FontWeight.SemiBold)
         }
         if (status.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -230,18 +257,19 @@ fun ReduxMirrorCard() {
                 TextButton(onClick = {
                     val cleanUrl = url.trim().trimEnd('/')
                     if (cleanUrl.startsWith("http")) {
-                        val entry = MirrorEntry(name.trim().ifEmpty { cleanUrl.removePrefix("https://").removePrefix("http://").substringBefore("/") }, cleanUrl, custom = true)
+                        val entry = MirrorEntry(name.trim().ifEmpty { cleanUrl.removePrefix("https://").removePrefix("http://").substringBefore("/") }, cleanUrl, "Custom", custom = true)
                         val next = customMirrors.filterNot { it.url == cleanUrl } + entry
                         customMirrors = next
                         saveCustomMirrors(context, next)
                         selectedUrl = cleanUrl
+                        selectedRegion = "Custom"
                     }
                     showAdd = false
                 }) { Text("Save") }
             },
             dismissButton = {
                 TextButton(onClick = { showAdd = false }) { Text("Cancel") }
-            }
+            },
         )
     }
 }

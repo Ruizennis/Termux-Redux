@@ -31,7 +31,7 @@ object ReduxDebPatcher {
     private val NEW_PKG = "/data/data/com.reduxD".encodeToByteArray()
     private val AR_MAGIC = "!<arch>\n".encodeToByteArray()
 
-    fun logDir(ctx: Context): File = File(ctx.cacheDir, "redux_logs").apply { mkdirs() }
+    fun logDir(ctx: Context): File = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/logs").apply { mkdirs() }
     fun setupLogFile(ctx: Context): File = File(logDir(ctx), "setup.log")
     fun debLogFile(ctx: Context): File = File(logDir(ctx), "deb-patch.log")
 

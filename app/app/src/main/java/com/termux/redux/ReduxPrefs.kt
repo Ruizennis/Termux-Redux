@@ -15,7 +15,6 @@ object ReduxPrefs {
     var linkColorHex: String = "#64B5F6"
     var disableAllLogs: Boolean = false
     var logDebPatches: Boolean = false
-    var expertMode: Boolean = false
     var useDynamicColors: Boolean = true
     var accentPreset: String = "teal"
 
@@ -46,7 +45,6 @@ object ReduxPrefs {
         linkColorHex = p.getString("link_color_hex", "#64B5F6") ?: "#64B5F6"
         disableAllLogs = p.getBoolean("disable_all_logs", false)
         logDebPatches = p.getBoolean("log_deb_patches", false)
-        expertMode = p.getBoolean("expert_mode", false)
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)
         accentPreset = p.getString("accent_preset", "teal") ?: "teal"
         bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", true)
@@ -57,7 +55,7 @@ object ReduxPrefs {
         borderColorHex = p.getString("border_color_hex", "#0E637B") ?: "#0E637B"
         borderAlpha = p.getFloat("border_alpha", 0.0f)
         borderThicknessDp = p.getFloat("border_thickness_dp", 0f)
-        osc52Enabled = p.getBoolean("osc52_enabled", true)
+        osc52Enabled = true
         githubRepo = p.getString("github_repo", "Ruizennis/Termux-Redux") ?: "Ruizennis/Termux-Redux"
         githubPat = p.getString("github_pat", "") ?: ""
         selectedAppIcon = p.getString("selected_app_icon", "othala") ?: "othala"

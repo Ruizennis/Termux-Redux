@@ -298,6 +298,8 @@ object ReduxPkgInstaller {
                     }
                 }
                 backupDpkgOld(TermuxConstants.TERMUX_PREFIX_DIR_PATH)
+                runCatching { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").delete() }
+                runCatching { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt").delete() }
                 runCatching { runApt(app, listOf("clean")) }
                 withContext(Dispatchers.Main) { running = false }
             } catch (e: CancellationException) {
@@ -333,7 +335,7 @@ fun ReduxPkgInstallerCard() {
     val progress = ReduxPkgInstaller.progress
     val logText = ReduxPkgInstaller.logText
     val skipped = ReduxPkgInstaller.skipped
-    val showLogs = ReduxPkgInstaller.showRawLogs || ReduxPrefs.expertMode
+    val showLogs = ReduxPkgInstaller.showRawLogs
     val allOn = ReduxPkgInstaller.transferPkg && ReduxPkgInstaller.transferPip && ReduxPkgInstaller.transferFiles
 
     Surface(
