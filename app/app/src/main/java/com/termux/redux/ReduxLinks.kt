@@ -19,7 +19,6 @@ object ReduxLinks {
     @Volatile private var lastTapMs: Long = 0L
 
     @JvmStatic
-    @JvmStatic
     fun applyPrefs(ctx: Context) {
         ReduxPrefs.load(ctx)
         TerminalRenderer.sLinkHighlightEnabled = ReduxPrefs.highlightLinks
