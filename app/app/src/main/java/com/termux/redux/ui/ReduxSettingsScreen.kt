@@ -165,7 +165,7 @@ fun ReduxSettingsScreen(
                 "home" -> {
                     Text("Basics", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, monochrome, OLED", isFirst = true) { page = "appearance" }
+                        ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, accent color, OLED", isFirst = true) { page = "appearance" }
                         ChromeSettingsRow(Icons.Rounded.Speed, "Mirrors", "Repository & speed test") { page = "mirrors" }
                         ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font, links, background", isLast = true) { page = "terminal" }
                     }
@@ -274,6 +274,46 @@ fun ReduxSettingsScreen(
 
             // --- Styling Card (merged Termux:Styling) ---
 
+            ReduxCard(title = "Clickable Links") {
+                var hl by remember { mutableStateOf(ReduxPrefs.highlightLinks) }
+                var selectedHex by remember { mutableStateOf(ReduxPrefs.linkColorHex) }
+                val presets = listOf(
+                    "Light Blue" to "#64B5F6",
+                    "Cyan" to "#4DD0E1",
+                    "Mint" to "#81C784",
+                    "Lavender" to "#B39DDB",
+                    "Amber" to "#FFD54F",
+                )
+                SwitchRow(
+                    icon = Icons.Rounded.Palette,
+                    title = "Underline clickable URLs",
+                    subtitle = "Double-tap any http:// or https:// link to open it",
+                    checked = hl,
+                    onCheckedChange = {
+                        hl = it
+                        ReduxPrefs.save(context) { putBoolean("highlight_links", it) }
+                        com.termux.redux.ReduxLinks.applyPrefs(context)
+                    },
+                )
+                if (hl) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    ) {
+                        presets.forEach { (label, hex) ->
+                            FilterChip(
+                                selected = selectedHex.equals(hex, ignoreCase = true),
+                                onClick = {
+                                    selectedHex = hex
+                                    ReduxPrefs.save(context) { putString("link_color_hex", hex) }
+                                    com.termux.redux.ReduxLinks.applyPrefs(context)
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
                 }
                 "mirrors" -> {
             ReduxMirrorCard()
@@ -330,46 +370,6 @@ fun ReduxSettingsScreen(
             ReduxLogsCard()
 
             // --- Background Card (terminal only) ---
-            ReduxCard(title = "Clickable Links") {
-                var hl by remember { mutableStateOf(ReduxPrefs.highlightLinks) }
-                var selectedHex by remember { mutableStateOf(ReduxPrefs.linkColorHex) }
-                val presets = listOf(
-                    "Light Blue" to "#64B5F6",
-                    "Cyan" to "#4DD0E1",
-                    "Mint" to "#81C784",
-                    "Lavender" to "#B39DDB",
-                    "Amber" to "#FFD54F",
-                )
-                SwitchRow(
-                    icon = Icons.Rounded.Palette,
-                    title = "Underline clickable URLs",
-                    subtitle = "Double-tap any http:// or https:// link to open it",
-                    checked = hl,
-                    onCheckedChange = {
-                        hl = it
-                        ReduxPrefs.save(context) { putBoolean("highlight_links", it) }
-                        com.termux.redux.ReduxLinks.applyPrefs(context)
-                    },
-                )
-                if (hl) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    ) {
-                        presets.forEach { (label, hex) ->
-                            FilterChip(
-                                selected = selectedHex.equals(hex, ignoreCase = true),
-                                onClick = {
-                                    selectedHex = hex
-                                    ReduxPrefs.save(context) { putString("link_color_hex", hex) }
-                                    com.termux.redux.ReduxLinks.applyPrefs(context)
-                                },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                }
-            }
 
             ReduxCard(title = "Terminal Background") {
                 SwitchRow(
@@ -605,28 +605,27 @@ fun ReduxSettingsScreen(
 
 @Composable
 internal fun ReduxCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, bottom = 6.dp, top = 4.dp),
+        )
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content,
             )
-            content()
         }
     }
 }
 
-@Composable
 internal fun SwitchRow(
     icon: ImageVector,
     title: String,
