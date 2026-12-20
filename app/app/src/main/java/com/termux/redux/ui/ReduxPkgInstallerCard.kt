@@ -257,17 +257,43 @@ object ReduxPkgInstaller {
                     } else if (pipList.exists() && pipBin.exists()) {
                         withContext(Dispatchers.Main) { status = "Restoring pip packages..." }
                         runCatching {
-                            val pb = ProcessBuilder(pipBin.absolutePath, "install", "--break-system-packages", "-r", pipList.absolutePath)
-                                .redirectErrorStream(true)
-                                .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
-                            pb.environment()["PREFIX"] = TermuxConstants.TERMUX_PREFIX_DIR_PATH
-                            pb.environment()["HOME"] = TermuxConstants.TERMUX_HOME_DIR_PATH
-                            pb.environment()["PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/bin:/system/bin"
-                            pb.environment()["LD_LIBRARY_PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/lib"
-                            pb.environment()["TMPDIR"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/tmp"
-                            val pr = pb.start()
-                            pr.inputStream.bufferedReader().forEachLine { l -> if (l.isNotBlank()) runCatching { appendLog(app, l) } }
-                            pr.waitFor()
+                            val skipped = mutableListOf()
+                            var reqLines = pipList.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
+                            val tmpReq = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "tmp/redux-pip.txt")
+                            tmpReq.parentFile?.mkdirs()
+                            for (attempt in 1..6) {
+                                if (reqLines.isEmpty()) break
+                                tmpReq.writeText(reqLines.joinToString("\n") + "\n")
+                                val pb = ProcessBuilder(pipBin.absolutePath, "install", "--break-system-packages", "-r", tmpReq.absolutePath)
+                                    .redirectErrorStream(true)
+                                    .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+                                pb.environment()["PREFIX"] = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+                                pb.environment()["HOME"] = TermuxConstants.TERMUX_HOME_DIR_PATH
+                                pb.environment()["PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/bin:/system/bin"
+                                pb.environment()["LD_LIBRARY_PATH"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/lib"
+                                pb.environment()["TMPDIR"] = "${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/tmp"
+                                val pr = pb.start()
+                                val out = mutableListOf("")
+                                pr.inputStream.bufferedReader().forEachLine { l ->
+                                    if (l.isNotBlank()) {
+                                        out.add(l)
+                                        runCatching { appendLog(app, l) }
+                                    }
+                                }
+                                if (pr.waitFor() == 0) break
+                                val bad = out.filter { "No matching distribution found for " in it }
+                                    .map { it.substringAfter("No matching distribution found for ").substringBefore("==").substringBefore(" ").trim() }
+                                    .filter { it.isNotEmpty() }
+                                    .distinct()
+                                if (bad.isEmpty()) break
+                                skipped.addAll(bad)
+                                reqLines = reqLines.filterNot { line -> bad.any { b -> line.startsWith("$b==") || line == b } }
+                                withContext(Dispatchers.Main) { appendLog(app, "Skipping unavailable pip packages: ${bad.joinToString(", ")}") }
+                            }
+                            tmpReq.delete()
+                            if (skipped.isNotEmpty()) {
+                                withContext(Dispatchers.Main) { appendLog(app, "Done. Skipped missing pip packages: ${skipped.distinct().joinToString(", ")}") }
+                            }
                         }
                     }
                 }

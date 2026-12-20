@@ -91,30 +91,31 @@ fun ReduxMirrorCard() {
     var showAdd by remember { mutableStateOf(false) }
 
     ReduxCard(title = "Mirror Manager") {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            allMirrors.forEach { m ->
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            allMirrors.forEachIndexed { idx, m ->
                 val active = selectedUrl.trimEnd('/') == m.url.trimEnd('/')
                 val ms = latencies[m.url]
+                val topR = if (idx == 0) 20.dp else 4.dp
+                val botR = if (idx == allMirrors.lastIndex) 20.dp else 4.dp
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(topStart = topR, topEnd = topR, bottomStart = botR, bottomEnd = botR),
+                    color = if (active) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
                     modifier = Modifier.fillMaxWidth().clickable { selectedUrl = m.url }
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
-                        RadioButton(selected = active, onClick = { selectedUrl = m.url })
-                        Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
-                            Text(m.name, style = MaterialTheme.typography.bodyMedium, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                            Text(m.url, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(m.name, style = MaterialTheme.typography.bodyLarge, fontWeight = if (active) FontWeight.Medium else FontWeight.Normal)
+                            Text(m.url.removePrefix("https://").removePrefix("http://"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                         if (ms != null) {
                             Text(
                                 if (ms > 0) "${ms}ms" else "err",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (ms > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.padding(end = 4.dp)
+                                modifier = Modifier.padding(end = 6.dp)
                             )
                         }
                         if (m.custom) {
@@ -127,6 +128,7 @@ fun ReduxMirrorCard() {
                                 Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = MaterialTheme.colorScheme.error)
                             }
                         }
+                        RadioButton(selected = active, onClick = { selectedUrl = m.url })
                     }
                 }
             }

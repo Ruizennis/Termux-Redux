@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.termux.redux.ReduxPrefs
 
 val AccentPresets: List<Pair<String, Color>> = listOf(
+    "mono" to Color(0xFF757575),
     "teal" to Color(0xFF0E637B), "indigo" to Color(0xFF3F51B5),
     "emerald" to Color(0xFF0F766E), "amber" to Color(0xFFB45309),
     "rose" to Color(0xFFBE123C), "slate" to Color(0xFF475569),
@@ -19,6 +20,29 @@ private fun presetColor(key: String) = AccentPresets.firstOrNull { it.first == k
 private fun buildLight(a: Color) = lightColorScheme(
     primary = a, onPrimary = Color.White, primaryContainer = a.copy(alpha = 0.16f), onPrimaryContainer = a,
     secondary = a, surface = Color(0xFFF6F9FC), surfaceVariant = Color(0xFFE8EEF3), background = Color(0xFFF8FAFC),
+)
+
+
+private fun buildMonoLight() = lightColorScheme(
+    primary = Color(0xFF202124), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE0E2E6), onPrimaryContainer = Color(0xFF1F1F1F),
+    secondary = Color(0xFF4A4A4A), secondaryContainer = Color(0xFFE6E6E6), onSecondaryContainer = Color(0xFF1F1F1F),
+    background = Color(0xFFF2F2F2), surface = Color(0xFFF2F2F2),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF5F5F5),
+    surfaceContainer = Color(0xFFEEEEEE), surfaceContainerHigh = Color(0xFFE4E4E4),
+    surfaceContainerHighest = Color(0xFFDADADA), surfaceVariant = Color(0xFFE8E8E8),
+    outlineVariant = Color(0xFFD0D0D0),
+)
+
+private fun buildMonoDark() = darkColorScheme(
+    primary = Color(0xFFE8EAED), onPrimary = Color(0xFF121212),
+    primaryContainer = Color(0xFF333333), onPrimaryContainer = Color.White,
+    secondary = Color(0xFFBDBDBD), secondaryContainer = Color(0xFF2C2C2C), onSecondaryContainer = Color.White,
+    background = Color(0xFF121212), surface = Color(0xFF121212),
+    surfaceContainerLowest = Color(0xFF1C1C1C), surfaceContainerLow = Color(0xFF161616),
+    surfaceContainer = Color(0xFF1E1E1E), surfaceContainerHigh = Color(0xFF262626),
+    surfaceContainerHighest = Color(0xFF2F2F2F), surfaceVariant = Color(0xFF242424),
+    outlineVariant = Color(0xFF383838),
 )
 
 private fun buildDark(a: Color) = darkColorScheme(
@@ -60,7 +84,7 @@ fun ReduxTheme(
         if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         val a = presetColor(accentPreset)
-        if (darkTheme) buildDark(a) else buildLight(a)
+        if (accentPreset == "mono") { if (darkTheme) buildMonoDark() else buildMonoLight() } else if (darkTheme) buildDark(a) else buildLight(a)
     }
     val finalScheme = when {
         oled && darkTheme -> base.toOledDark()

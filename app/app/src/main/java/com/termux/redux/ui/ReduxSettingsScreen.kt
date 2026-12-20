@@ -129,21 +129,30 @@ fun ReduxSettingsScreen(
         }
     }
 
+    var page by remember { mutableStateOf("home") }
+    val pageTitle = when (page) {
+        "appearance" -> "Appearance"
+        "mirrors" -> "Mirrors"
+        "terminal" -> "Terminal"
+        "updates" -> "Updates & GitHub"
+        "backup" -> "Backup & Setup"
+        else -> "Settings"
+    }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.SemiBold) },
+                title = { Text(pageTitle, fontWeight = FontWeight.Medium) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { if (page == "home") onBack() else page = "home" }) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 ),
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
     ) { padding ->
         Column(
             modifier = Modifier
@@ -151,62 +160,24 @@ fun ReduxSettingsScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // --- Updates Card (matches Screenshot 1) ---
-            Text("SYSTEM & UPDATES", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
-            ReduxCard(title = "Updates") {
-                OutlinedTextField(
-                    value = githubRepo,
-                    onValueChange = {
-                        githubRepo = it
-                        ReduxPrefs.save(context) { putString("github_repo", it.trim()) }
-                    },
-                    label = { Text("GitHub Repo (owner/name)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                )
-                OutlinedTextField(
-                    value = githubPat,
-                    onValueChange = {
-                        githubPat = it
-                        ReduxPrefs.save(context) { putString("github_pat", it.trim()) }
-                    },
-                    label = { Text("GitHub PAT (required for artifacts)") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                )
-                Button(
-                    onClick = {
-                        if (checkingUpdates) return@Button
-                        checkingUpdates = true
-                        updateStatus = "Checking latest build..."
-                        scope.launch {
-                            updateStatus = com.termux.redux.ReduxUpdater.downloadAndInstallLatest(context, githubRepo, githubPat) { updateStatus = it }
-                            checkingUpdates = false
-                        }
-                    },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (checkingUpdates) "Checking..." else "Check for Updates", fontWeight = FontWeight.SemiBold)
+            when (page) {
+                "home" -> {
+                    Text("Basics", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, monochrome, OLED", isFirst = true) { page = "appearance" }
+                        ChromeSettingsRow(Icons.Rounded.Speed, "Mirrors", "Repository & speed test") { page = "mirrors" }
+                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font, links, background", isLast = true) { page = "terminal" }
+                    }
+                    Text("Advanced", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        ChromeSettingsRow(Icons.Rounded.SystemUpdate, "Updates & GitHub", "Repo, PAT, release checks", isFirst = true) { page = "updates" }
+                        ChromeSettingsRow(Icons.Rounded.Backup, "Backup & Setup", "Setup wizard & import") { page = "backup" }
+                        ChromeSettingsRow(Icons.Rounded.Tune, "Termux preferences", "Extra keys, keyboard, debugging", isLast = true) { onOpenLegacySection("termux") }
+                    }
                 }
-                Text(
-                    text = updateStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            // --- Display & Material You Card ---
-            Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+                "appearance" -> {
             ReduxCard(title = "Display & Material You") {
                 Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -303,10 +274,14 @@ fun ReduxSettingsScreen(
             }
 
             // --- Styling Card (merged Termux:Styling) ---
-            Text("MIRRORS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+
+                }
+                "mirrors" -> {
             ReduxMirrorCard()
 
-            Text("TERMINAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+
+                }
+                "terminal" -> {
             ReduxCard(title = "Terminal Styling") {
                 ActionRow(
                     icon = Icons.Rounded.ColorLens,
@@ -470,7 +445,63 @@ fun ReduxSettingsScreen(
             }
 
             // --- Setup & Migration Card ---
-            Text("DATA & LOGS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
+
+                }
+                "updates" -> {
+            ReduxCard(title = "Updates") {
+                OutlinedTextField(
+                    value = githubRepo,
+                    onValueChange = {
+                        githubRepo = it
+                        ReduxPrefs.save(context) { putString("github_repo", it.trim()) }
+                    },
+                    label = { Text("GitHub Repo (owner/name)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                OutlinedTextField(
+                    value = githubPat,
+                    onValueChange = {
+                        githubPat = it
+                        ReduxPrefs.save(context) { putString("github_pat", it.trim()) }
+                    },
+                    label = { Text("GitHub PAT (required for artifacts)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                Button(
+                    onClick = {
+                        if (checkingUpdates) return@Button
+                        checkingUpdates = true
+                        updateStatus = "Checking latest build..."
+                        scope.launch {
+                            updateStatus = com.termux.redux.ReduxUpdater.downloadAndInstallLatest(context, githubRepo, githubPat) { updateStatus = it }
+                            checkingUpdates = false
+                        }
+                    },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (checkingUpdates) "Checking..." else "Check for Updates", fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    text = updateStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            // --- Display & Material You Card ---
+
+                }
+                "backup" -> {
             ReduxCard(title = "Setup & Backup") {
                 SwitchRow(
                     icon = Icons.Rounded.Terminal,
@@ -489,13 +520,9 @@ fun ReduxSettingsScreen(
                 )
             }
 
-            // --- Core Termux Preferences Card ---
-            ReduxCard(title = "Advanced Termux Preferences") {
-                ActionRow(Icons.Rounded.Terminal, "Terminal & I/O", "Extra keys, keyboard, debugging") {
-                    onOpenLegacySection("termux")
+
                 }
             }
-
             Spacer(Modifier.height(16.dp))
         }
     }
@@ -804,4 +831,35 @@ private suspend fun checkLatestArtifact(repo: String, pat: String): String = wit
         val updated = latest.optString("updated_at")
         "Latest: $name ($updated)"
     }.getOrElse { "Error: ${it.message}" }
+}
+
+@Composable
+private fun ChromeSettingsRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    isFirst: Boolean = false,
+    isLast: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val topR = if (isFirst) 20.dp else 4.dp
+    val botR = if (isLast) 20.dp else 4.dp
+    Surface(
+        shape = RoundedCornerShape(topStart = topR, topEnd = topR, bottomStart = botR, bottomEnd = botR),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        modifier = Modifier.fillMaxWidth().clickable { onClick() },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
