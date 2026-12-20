@@ -469,6 +469,14 @@ fun ReduxSettingsScreen(
             // --- Setup & Migration Card ---
             Text("DATA & LOGS", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 8.dp))
             ReduxCard(title = "Setup & Backup") {
+                SwitchRow(
+                    title = "Expert mode",
+                    subtitle = "Show raw apt/dpkg logs by default in the installer",
+                    checked = ReduxPrefs.expertMode,
+                    onCheckedChange = {
+                        ReduxPrefs.save(context) { putBoolean("expert_mode", it) }
+                    }
+                )
                 ActionRow(
                     icon = Icons.Rounded.PhonelinkSetup,
                     title = "Import from another Termux",

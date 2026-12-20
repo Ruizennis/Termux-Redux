@@ -15,6 +15,7 @@ object ReduxPrefs {
     var linkColorHex: String = "#64B5F6"
     var disableAllLogs: Boolean = false
     var logDebPatches: Boolean = false
+    var expertMode: Boolean = false
     var useDynamicColors: Boolean = true
     var accentPreset: String = "teal"
 
@@ -45,6 +46,7 @@ object ReduxPrefs {
         linkColorHex = p.getString("link_color_hex", "#64B5F6") ?: "#64B5F6"
         disableAllLogs = p.getBoolean("disable_all_logs", false)
         logDebPatches = p.getBoolean("log_deb_patches", false)
+        expertMode = p.getBoolean("expert_mode", false)
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)
         accentPreset = p.getString("accent_preset", "teal") ?: "teal"
         bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", true)

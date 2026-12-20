@@ -1,4 +1,5 @@
 package com.termux.redux.ui
+import com.termux.redux.ReduxPrefs
 import com.termux.redux.ReduxSetupActivity
 import androidx.core.app.NotificationCompat
 import android.content.Intent
@@ -41,6 +42,9 @@ object ReduxPkgInstaller {
     var logText by mutableStateOf(""); private set
     var skipped by mutableStateOf<List<String>>(emptyList()); private set
     var showRawLogs by mutableStateOf(false)
+    var transferPkg by mutableStateOf(true)
+    var transferPip by mutableStateOf(true)
+    var transferFiles by mutableStateOf(true)
     private var activeJob: Job? = null
     private var activeProc: Process? = null
     private val patchedKeys = ConcurrentHashMap.newKeySet<String>()
@@ -258,6 +262,23 @@ object ReduxPkgInstaller {
             } finally {
                 ReduxPowerManager.endJob(app)
                 updateNotif(app, if (done) "Package install complete" else "Package install paused", false)
+                if (transferPip) {
+                    val pipList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt")
+                    val pipBin = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin/pip")
+                    if (pipList.exists() && pipBin.exists()) {
+                        withContext(Dispatchers.Main) { status = "Restoring pip packages..." }
+                        runCatching {
+                            val pb = ProcessBuilder(pipBin.absolutePath, "install", "--break-system-packages", "-r", pipList.absolutePath)
+                                .redirectErrorStream(true)
+                                .redirectInput(ProcessBuilder.Redirect.from(File("/dev/null")))
+                            pb.environment()["PREFIX"] = TermuxConstants.TERMUX_PREFIX_DIR_PATH
+                            pb.environment()["HOME"] = TermuxConstants.TERMUX_HOME_DIR_PATH
+                            val pr = pb.start()
+                            pr.inputStream.bufferedReader().forEachLine { l -> if (l.isNotBlank()) runCatching { appendLog(app, l) } }
+                            pr.waitFor()
+                        }
+                    }
+                }
                 backupDpkgOld(TermuxConstants.TERMUX_PREFIX_DIR_PATH)
                 runCatching { runApt(app, listOf("clean")) }
                 withContext(Dispatchers.Main) { running = false }
@@ -282,36 +303,123 @@ fun ReduxPkgInstallerCard() {
     val progress = ReduxPkgInstaller.progress
     val logText = ReduxPkgInstaller.logText
     val skipped = ReduxPkgInstaller.skipped
+    val showLogs = ReduxPkgInstaller.showRawLogs || ReduxPrefs.expertMode
+    val allOn = ReduxPkgInstaller.transferPkg && ReduxPkgInstaller.transferPip && ReduxPkgInstaller.transferFiles
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = { ReduxPkgInstaller.start(context) },
-                enabled = !running,
-                shape = RoundedCornerShape(50),
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(if (running) "Installing..." else "Install packages", fontWeight = FontWeight.SemiBold)
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(14.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                FilterChip(
+                    selected = allOn,
+                    onClick = {
+                        val next = !allOn
+                        ReduxPkgInstaller.transferPkg = next
+                        ReduxPkgInstaller.transferPip = next
+                        ReduxPkgInstaller.transferFiles = next
+                    },
+                    label = { Text("All") },
+                    enabled = !running
+                )
+                FilterChip(
+                    selected = ReduxPkgInstaller.transferPkg,
+                    onClick = { ReduxPkgInstaller.transferPkg = !ReduxPkgInstaller.transferPkg },
+                    label = { Text("pkg") },
+                    enabled = !running
+                )
+                FilterChip(
+                    selected = ReduxPkgInstaller.transferPip,
+                    onClick = { ReduxPkgInstaller.transferPip = !ReduxPkgInstaller.transferPip },
+                    label = { Text("pip") },
+                    enabled = !running
+                )
+                FilterChip(
+                    selected = ReduxPkgInstaller.transferFiles,
+                    onClick = { ReduxPkgInstaller.transferFiles = !ReduxPkgInstaller.transferFiles },
+                    label = { Text("files") },
+                    enabled = !running
+                )
             }
-            if (running) {
-                OutlinedButton(onClick = { ReduxPkgInstaller.cancel() }, shape = RoundedCornerShape(50)) {
-                    Icon(Icons.Rounded.Stop, null, Modifier.size(18.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { ReduxPkgInstaller.start(context) },
+                    enabled = !running && (ReduxPkgInstaller.transferPkg || ReduxPkgInstaller.transferPip),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (running) "Installing..." else "Start install", fontWeight = FontWeight.SemiBold)
+                }
+                if (running) {
+                    OutlinedButton(onClick = { ReduxPkgInstaller.cancel() }, shape = RoundedCornerShape(50)) {
+                        Icon(Icons.Rounded.Stop, null, Modifier.size(18.dp))
+                    }
+                }
+                FilterChip(
+                    selected = showLogs,
+                    onClick = { ReduxPkgInstaller.showRawLogs = !ReduxPkgInstaller.showRawLogs },
+                    label = { Text("Logs") }
+                )
+            }
+
+            if (running || done || status.isNotEmpty()) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        status.ifEmpty { if (done) "Complete" else "" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (running) {
+                        Text(
+                            "${(progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                if (running) {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(8.dp)
+                    )
                 }
             }
-        }
-        if (running || done || status.isNotEmpty()) {
-            Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (running) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-        }
-        if (logText.isNotEmpty()) {
-            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
-                Text(logText, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState()))
+
+            if (showLogs && logText.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp)
+                ) {
+                    Text(
+                        logText,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(10.dp).verticalScroll(rememberScrollState())
+                    )
+                }
             }
-        }
-        if (skipped.isNotEmpty()) {
-            Text("Skipped: ${skipped.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+
+            if (skipped.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "Skipped (${skipped.size}): ${skipped.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
         }
     }
 }
