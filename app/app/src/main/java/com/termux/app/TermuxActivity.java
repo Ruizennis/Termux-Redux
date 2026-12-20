@@ -211,11 +211,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         setActivityTheme();
         ReduxAppearanceHelper.applyWindowOnly(this);
-        com.termux.redux.ReduxDebPatcher.INSTANCE.ensureAptHook(this);
         com.termux.redux.ReduxNotify.INSTANCE.init(this);
         com.termux.redux.ReduxLinks.INSTANCE.init(this);
         com.termux.redux.ReduxPowerManager.INSTANCE.init(this);
-        com.termux.redux.ReduxBridgeInstaller.INSTANCE.install(this);
 
         super.onCreate(savedInstanceState);
 
@@ -408,6 +406,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             if (mIsVisible) {
                 TermuxInstaller.setupBootstrapIfNeeded(TermuxActivity.this, () -> {
                     com.termux.redux.ReduxDebPatcher.INSTANCE.applyStagedEtc(TermuxActivity.this);
+                    com.termux.redux.ReduxDebPatcher.INSTANCE.ensureAptHook(TermuxActivity.this);
+                    com.termux.redux.ReduxBridgeInstaller.INSTANCE.install(TermuxActivity.this);
                     com.termux.redux.ReduxPrefs.INSTANCE.load(TermuxActivity.this);
                     if (!com.termux.redux.ReduxPrefs.INSTANCE.getSetupCompleted()) {
                         startActivity(new Intent(TermuxActivity.this, com.termux.redux.ReduxSetupActivity.class));

@@ -19,7 +19,7 @@ object ReduxBridgeInstaller {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libredux_bridge.so")
         if (!bin.exists()) return
         val prefix = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH)
-        if (!prefix.exists()) return
+        if (!File(prefix, "bin/login").exists()) return
 
         val binDir = File(prefix, "bin").apply { mkdirs() }
         val localBinDir = File(prefix, "local/bin").apply { mkdirs() }
