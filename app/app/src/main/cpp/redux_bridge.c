@@ -62,74 +62,80 @@ static char *extract_field(const char *buf, const char *key) {
 }
 
 static int call_provider(const char *pkg, const char *method, char **extras, int nextras, const char *tmp_file) {
-    char uri[160];
-    snprintf(uri, sizeof(uri), "content://%s.bridge", pkg);
+    char comp[192], reply[256], rep_extra[300], m_extra[96];
+    snprintf(comp, sizeof(comp), "%s/com.termux.redux.ReduxBridgeReceiver", pkg);
+    snprintf(reply, sizeof(reply), "/data/data/%s/cache/redux_rep_%ld", pkg, (long)getpid());
+    snprintf(rep_extra, sizeof(rep_extra), "reply:s:%s", reply);
+    snprintf(m_extra, sizeof(m_extra), "method:s:%s", method);
+    unlink(reply);
 
-    char *argv[32];
+    char *argv[48];
     int ac = 0;
-    argv[ac++] = "/system/bin/content";
-    argv[ac++] = "call";
-    argv[ac++] = "--uri";
-    argv[ac++] = uri;
-    argv[ac++] = "--method";
+    argv[ac++] = "/system/bin/am";
+    argv[ac++] = "broadcast";
+    argv[ac++] = "-n";
+    argv[ac++] = comp;
+    argv[ac++] = "--es";
+    argv[ac++] = "method";
     argv[ac++] = (char *)method;
-    for (int i = 0; i < nextras && ac < 30; i++) {
-        argv[ac++] = "--extra";
-        argv[ac++] = extras[i];
-    }
-    argv[ac] = NULL;
-
-    int fds[2];
-    if (pipe(fds) != 0) return 1;
-    pid_t pid = fork();
-    if (pid < 0) { close(fds[0]); close(fds[1]); return 1; }
-    if (pid == 0) {
-        close(fds[0]);
-        dup2(fds[1], STDOUT_FILENO);
-        dup2(fds[1], STDERR_FILENO);
-        close(fds[1]);
-        setenv("PATH", "/system/bin:/system/xbin", 1);
-        execv("/system/bin/content", argv);
-        _exit(127);
-    }
-    close(fds[1]);
-
-    size_t cap = 4096, len = 0;
-    char *out = malloc(cap);
-    if (!out) { close(fds[0]); waitpid(pid, NULL, 0); return 1; }
-    ssize_t n;
-    while ((n = read(fds[0], out + len, cap - len - 1)) > 0) {
-        len += (size_t)n;
-        if (cap - len < 1024) {
-            cap *= 2;
-            char *tmp = realloc(out, cap);
-            if (!tmp) break;
-            out = tmp;
+    argv[ac++] = "--es";
+    argv[ac++] = "reply";
+    argv[ac++] = reply;
+    for (int i = 0; i < nextras && ac < 44; i++) {
+        char *e = strdup(extras[i]);
+        char *c1 = e ? strchr(e, ':') : NULL;
+        char *c2 = c1 ? strchr(c1 + 1, ':') : NULL;
+        if (c1 && c2) {
+            *c1 = '\0'; *c2 = '\0';
+            argv[ac++] = (c1[1] == 'b') ? "--ez" : "--es";
+            argv[ac++] = e;
+            argv[ac++] = c2 + 1;
         }
     }
-    out[len] = '\0';
-    close(fds[0]);
+    argv[ac] = NULL;
+    (void)rep_extra; (void)m_extra;
 
+    pid_t pid = fork();
+    if (pid < 0) return 1;
+    if (pid == 0) {
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0) { dup2(devnull, STDOUT_FILENO); dup2(devnull, STDERR_FILENO); close(devnull); }
+        setenv("PATH", "/system/bin:/system/xbin", 1);
+        execv("/system/bin/am", argv);
+        _exit(127);
+    }
     int status = 0;
     waitpid(pid, &status, 0);
+
+    int max_wait = (!strcmp(method, "dialog")) ? 1200 : 60; /* x100ms */
+    int fd = -1;
+    for (int i = 0; i < max_wait; i++) {
+        fd = open(reply, O_RDONLY);
+        if (fd >= 0) break;
+        usleep(100000);
+    }
     if (tmp_file) unlink(tmp_file);
-
-    char *ok = extract_field(out, "ok=");
-    char *val = extract_field(out, "out=");
-    char *err = extract_field(out, "err=");
-
-    if (ok && strcmp(ok, "false") == 0) {
-        fprintf(stderr, "%s\n", (err && err[0]) ? err : "redux-bridge: action failed");
-        free(ok); free(val); free(err); free(out);
+    if (fd < 0) {
+        fprintf(stderr, "redux-bridge: no response from app\n");
         return 1;
     }
-    if (val && val[0]) fputs(val, stdout);
-    if (!ok && (!WIFEXITED(status) || WEXITSTATUS(status) != 0)) {
-        fputs(out, stderr);
-        free(ok); free(val); free(err); free(out);
+    char *buf = malloc(131072);
+    if (!buf) { close(fd); unlink(reply); return 1; }
+    size_t len = 0; ssize_t n;
+    while (len < 131071 && (n = read(fd, buf + len, 131071 - len)) > 0) len += (size_t)n;
+    buf[len] = '\0';
+    close(fd);
+    unlink(reply);
+
+    int ok = (len > 0 && buf[0] == '1');
+    const char *body = (len >= 2 && buf[1] == '\n') ? buf + 2 : "";
+    if (!ok) {
+        fprintf(stderr, "%s\n", body[0] ? body : "redux-bridge: action failed");
+        free(buf);
         return 1;
     }
-    free(ok); free(val); free(err); free(out);
+    if (body[0]) fputs(body, stdout);
+    free(buf);
     return 0;
 }
 

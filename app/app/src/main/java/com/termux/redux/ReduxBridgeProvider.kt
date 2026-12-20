@@ -28,6 +28,25 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class ReduxBridgeProvider : ContentProvider() {
+    companion object {
+        fun dispatch(ctx: Context, method: String, extras: Bundle?): Bundle =
+            ReduxBridgeProvider().runDispatch(ctx, method, extras)
+    }
+
+    internal fun runDispatch(ctx: Context, method: String, extras: Bundle?): Bundle = try {
+        when (method) {
+            "open" -> handleOpen(ctx, extras)
+            "share" -> handleShare(ctx, extras)
+            "clip_get" -> handleClipGet(ctx)
+            "clip_set" -> handleClipSet(ctx, readText(extras))
+            "toast" -> handleToast(ctx, readText(extras), extras?.getBoolean("short", false) == true)
+            "vibrate" -> handleVibrate(ctx, extras?.getString("ms")?.toLongOrNull() ?: 200L)
+            "dialog" -> handleDialog(ctx, extras)
+            else -> fail("Unknown method: $method")
+        }
+    } catch (t: Throwable) {
+        fail(t.message ?: t.javaClass.simpleName)
+    }
     override fun onCreate(): Boolean = true
     override fun query(u: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?): Cursor? = null
     override fun getType(uri: Uri): String? = null
