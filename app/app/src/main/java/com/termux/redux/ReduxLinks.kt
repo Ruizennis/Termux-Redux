@@ -3,6 +3,10 @@ package com.termux.redux
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.SystemClock
+import android.widget.Toast
+import android.graphics.Color
+import com.termux.view.TerminalRenderer
 import com.termux.view.TerminalView
 import java.util.regex.Pattern
 
@@ -11,17 +15,35 @@ object ReduxLinks {
         "(https?://[\\w\\-._~:/?#\\[\\]@!$&'()*+,;=%]+)",
         Pattern.CASE_INSENSITIVE
     )
+    @Volatile private var lastUrl: String? = null
+    @Volatile private var lastTapMs: Long = 0L
 
     @JvmStatic
-    fun init() {
+    @JvmStatic
+    fun applyPrefs(ctx: Context) {
+        ReduxPrefs.load(ctx)
+        TerminalRenderer.sLinkHighlightEnabled = ReduxPrefs.highlightLinks
+        TerminalRenderer.sLinkColor = runCatching { Color.parseColor(ReduxPrefs.linkColorHex) }.getOrDefault(0xFF64B5F6.toInt())
+    }
+
+    fun init(ctx: Context? = null) {
+        ctx?.let { applyPrefs(it) }
         TerminalView.sUrlTapHandler = TerminalView.UrlTapHandler { ctx, line, col ->
             val url = findUrlAt(line, col) ?: return@UrlTapHandler false
-            openUrl(ctx, url)
+            val now = SystemClock.elapsedRealtime()
+            if (url == lastUrl && (now - lastTapMs) <= 650L) {
+                lastUrl = null
+                lastTapMs = 0L
+                openUrl(ctx, url)
+            } else {
+                lastUrl = url
+                lastTapMs = now
+                Toast.makeText(ctx, "Tap again to open link", Toast.LENGTH_SHORT).show()
+            }
             true
         }
     }
 
-    /** Returns the URL spanning [col] inside [line], stripping trailing punctuation. */
     @JvmStatic
     fun findUrlAt(line: String?, col: Int): String? {
         if (line.isNullOrEmpty() || col < 0) return null

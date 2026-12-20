@@ -11,6 +11,8 @@ object ReduxPrefs {
 
     var themeMode: String = "system"
     var useOled: Boolean = false
+    var highlightLinks: Boolean = true
+    var linkColorHex: String = "#64B5F6"
     var disableAllLogs: Boolean = false
     var logDebPatches: Boolean = false
     var useDynamicColors: Boolean = true
@@ -39,6 +41,8 @@ object ReduxPrefs {
         val p = prefs(context)
         themeMode = p.getString("theme_mode", "system") ?: "system"
         useOled = p.getBoolean("use_oled", false)
+        highlightLinks = p.getBoolean("highlight_links", true)
+        linkColorHex = p.getString("link_color_hex", "#64B5F6") ?: "#64B5F6"
         disableAllLogs = p.getBoolean("disable_all_logs", false)
         logDebPatches = p.getBoolean("log_deb_patches", false)
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)

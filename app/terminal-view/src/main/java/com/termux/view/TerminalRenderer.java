@@ -22,6 +22,9 @@ import com.termux.terminal.WcWidth;
  * Saves font metrics, so needs to be recreated each time the typeface or font size changes.
  */
 public final class TerminalRenderer {
+    public static volatile boolean sLinkHighlightEnabled = true;
+    public static volatile int sLinkColor = 0xFF64B5F6;
+
 
     final int mTextSize;
     final Typeface mTypeface;
@@ -255,6 +258,57 @@ public final class TerminalRenderer {
             drawTextRun(canvas, line, palette, heightOffset, lastRunStartColumn, columnWidthSinceLastRun, lastRunStartIndex, charsSinceLastRun,
                 measuredWidthForRun, cursorColor, cursorShape, lastRunStyle, reverseVideo || invertCursorTextColor || lastRunInsideSelection);
         }
+            drawLinkUnderlines(mEmulator, canvas, topRow, endRow);
+    }
+
+    private void drawLinkUnderlines(TerminalEmulator mEmulator, Canvas canvas, int topRow, int endRow) {
+        if (!sLinkHighlightEnabled) return;
+        final TerminalBuffer screen = mEmulator.getScreen();
+        final int cols = mEmulator.mColumns;
+        final int prevColor = mTextPaint.getColor();
+        final float prevStroke = mTextPaint.getStrokeWidth();
+        mTextPaint.setColor(sLinkColor);
+        mTextPaint.setStrokeWidth(Math.max(1.5f, mFontLineSpacing * 0.06f));
+        float yBase = mFontLineSpacingAndAscent;
+        for (int row = topRow; row < endRow; row++) {
+            yBase += mFontLineSpacing;
+            TerminalRow tr = screen.allocateFullLineIfNecessary(screen.externalToInternalRow(row));
+            int used = tr.getSpaceUsed();
+            if (used < 8) continue;
+            String line = new String(tr.mText, 0, used);
+            int idx = line.indexOf("http");
+            if (idx < 0) continue;
+            int col = 0, i = 0;
+            while (i < used && col < cols) {
+                if (i + 7 <= used && (line.startsWith("http://", i) || line.startsWith("https://", i))) {
+                    int startCol = col;
+                    int endI = i;
+                    while (endI < used) {
+                        char ch = line.charAt(endI);
+                        if (ch <= ' ' || ch == '<' || ch == '>' || ch == '"' || ch == ''' || ch == ')' || ch == ']') break;
+                        endI++;
+                    }
+                    while (endI > i && (line.charAt(endI - 1) == '.' || line.charAt(endI - 1) == ',' || line.charAt(endI - 1) == ';' || line.charAt(endI - 1) == ':')) {
+                        endI--;
+                    }
+                    int len = endI - i;
+                    if (len >= 8) {
+                        float x1 = startCol * mFontWidth;
+                        float x2 = Math.min(cols, startCol + len) * mFontWidth;
+                        float y = yBase + Math.max(2f, mFontLineSpacing * 0.1f);
+                        canvas.drawLine(x1, y, x2, y, mTextPaint);
+                    }
+                    col += len;
+                    i = endI;
+                } else {
+                    int cp = Character.codePointAt(tr.mText, i, used);
+                    col += Math.max(1, WcWidth.width(cp));
+                    i += Character.charCount(cp);
+                }
+            }
+        }
+        mTextPaint.setColor(prevColor);
+        mTextPaint.setStrokeWidth(prevStroke);
     }
 
     private void drawTextRun(Canvas canvas, char[] text, int[] palette, float y, int startColumn, int runWidthColumns,
