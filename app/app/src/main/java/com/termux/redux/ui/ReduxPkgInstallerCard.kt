@@ -94,7 +94,8 @@ object ReduxPkgInstaller {
             ?: return@coroutineScope
         if (debs.isEmpty()) return@coroutineScope
         val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
-        val sem = Semaphore(1)
+        val hasNativeHook = File(app.applicationInfo.nativeLibraryDir, "libredux_deb_hook.so").exists()
+        val sem = Semaphore(if (hasNativeHook) 3 else 1)
         val counter = AtomicInteger(0)
         debs.map { deb ->
             async(Dispatchers.IO) {
@@ -163,7 +164,7 @@ object ReduxPkgInstaller {
         }.getOrElse { status = "Read error: ${it.message}"; return }
         running = true; done = false; skipped = emptyList(); logText = ""; progress = 0f
         patchedKeys.clear()
-        val netOpts = listOf("-o", "Acquire::http::Pipeline-Depth=5", "-o", "Acquire::Retries=3")
+        val netOpts = listOf("-o", "Acquire::http::Pipeline-Depth=8", "-o", "Acquire::Retries=5", "--fix-missing")
         activeJob = scope.launch {
             try {
                 ReduxPowerManager.beginJob(app)
@@ -179,7 +180,15 @@ object ReduxPkgInstaller {
                 runApt(app, listOf("upgrade", "-y", "--no-download", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-unsafe-io"))
 
                 val repoPkgs = pkgs.filter { it == "tur-repo" || it == "glibc-repo" }
-                val restPkgs = pkgs.filter { it != "tur-repo" && it != "glibc-repo" }
+                val installed = runCatching {
+                    val pb = ProcessBuilder("${TermuxConstants.TERMUX_PREFIX_DIR_PATH}/bin/dpkg-query", "-W", "-f=${'$'}{Package}|${'$'}{Status}\n")
+                    val pr = pb.start()
+                    val lines = pr.inputStream.bufferedReader().readLines()
+                    pr.waitFor()
+                    lines.filter { it.endsWith("install ok installed") }.map { it.substringBefore("|") }.toSet()
+                }.getOrDefault(emptySet())
+                val restPkgs = pkgs.filter { it != "tur-repo" && it != "glibc-repo" && it !in installed }
+                withContext(Dispatchers.Main) { appendLog(app, "Skipping ${pkgs.size - repoPkgs.size - restPkgs.size} already-installed package(s).") }
                 val failed = mutableListOf<String>()
 
                 if (repoPkgs.isNotEmpty()) {
