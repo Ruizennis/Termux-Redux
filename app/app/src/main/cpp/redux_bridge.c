@@ -40,27 +40,6 @@ static char *write_stdin_tmp(const char *pkg) {
     return path;
 }
 
-static char *extract_field(const char *buf, const char *key) {
-    size_t klen = strlen(key);
-    const char *p = buf;
-    while ((p = strstr(p, key)) != NULL) {
-        if (p == buf || p[-1] == ' ' || p[-1] == ',' || p[-1] == '{') {
-            p += klen;
-            const char *end = strstr(p, ", ");
-            const char *br = strrchr(p, '}');
-            if (!end || (br && br < end)) end = br ? br : (p + strlen(p));
-            size_t len = (size_t)(end - p);
-            char *out = malloc(len + 1);
-            if (!out) return NULL;
-            memcpy(out, p, len);
-            out[len] = '\0';
-            return out;
-        }
-        p += klen;
-    }
-    return NULL;
-}
-
 static int call_provider(const char *pkg, const char *method, char **extras, int nextras, const char *tmp_file) {
     char comp[192], reply[256], rep_extra[300], m_extra[96];
     snprintf(comp, sizeof(comp), "%s/com.termux.redux.ReduxBridgeReceiver", pkg);
