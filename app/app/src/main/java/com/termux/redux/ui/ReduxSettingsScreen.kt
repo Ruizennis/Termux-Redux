@@ -147,10 +147,12 @@ fun ReduxSettingsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
             )
         },
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,) { padding ->
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -417,6 +419,8 @@ fun ReduxSettingsScreen(
                 }
             }
 
+            // --- Clipboard & OSC52 Card ---
+
             // --- App Icon Card ---
             ReduxCard(title = "App Icon") {
                 ActionRow(
@@ -486,6 +490,41 @@ fun ReduxSettingsScreen(
                 }
                 "backup" -> {
             ReduxCard(title = "Setup & Backup") {
+                SwitchRow(
+                    icon = Icons.Rounded.Terminal,
+                    title = "Expert mode",
+                    subtitle = "Show raw apt/dpkg logs by default in the installer",
+                    }
+                )
+                ActionRow(
+                    icon = Icons.Rounded.PhonelinkSetup,
+                    title = "Import from another Termux",
+                    subtitle = "Copy export command & import .tar.gz backup",
+                    onClick = { showSetupWizard = true },
+                )
+            }
+
+
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showIconDialog) {
+        AlertDialog(
+            onDismissRequest = { showIconDialog = false },
+            title = { Text("App icon", style = MaterialTheme.typography.headlineSmall) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        "Select an icon for this app on the home screen and app drawer.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    com.termux.redux.ReduxIconManager.options.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
                             rowItems.forEach { opt ->
