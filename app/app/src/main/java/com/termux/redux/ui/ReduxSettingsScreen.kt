@@ -169,13 +169,23 @@ fun ReduxSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, accent color, OLED", isFirst = true) { page = "appearance" }
                         ChromeSettingsRow(Icons.Rounded.Speed, "Mirrors", "Repository & speed test") { page = "mirrors" }
-                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font, links, background", isLast = true) { page = "terminal" }
+                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font, background", isLast = true) { page = "terminal" }
                     }
                     Text("Advanced", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ChromeSettingsRow(Icons.Rounded.SystemUpdate, "Updates & GitHub", "Repo, PAT, release checks", isFirst = true) { page = "updates" }
                         ChromeSettingsRow(Icons.Rounded.Backup, "Backup & Setup", "Setup wizard & import") { page = "backup" }
-                        ChromeSettingsRow(Icons.Rounded.Tune, "Termux preferences", "Extra keys, keyboard, debugging", isLast = true) { onOpenLegacySection("termux") }
+                        ChromeSettingsRow(Icons.Rounded.Tune, "Termux preferences", "Extra keys, keyboard, debugging") { onOpenLegacySection("termux") }
+                        ChromeSettingsRow(Icons.Rounded.Info, "About & Credits", "Termux Redux & upstream Termux", isLast = true) { page = "about" }
+                    }
+                }
+                "about" -> {
+                    ReduxCard(title = "Termux Redux") {
+                        Text("Based on the open-source Termux app (GPLv3).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            ChromeSettingsRow(Icons.Rounded.Terminal, "Termux Redux on GitHub", "github.com/Ruizennis/Termux-Redux", isFirst = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Ruizennis/Termux-Redux"))) }
+                            ChromeSettingsRow(Icons.Rounded.Info, "Upstream Termux", "github.com/termux/termux-app", isLast = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-app"))) }
+                        }
                     }
                 }
                 "appearance" -> {

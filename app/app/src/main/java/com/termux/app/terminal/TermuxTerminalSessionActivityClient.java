@@ -141,7 +141,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
 
         if (service == null || service.wantsToStop()) {
             // The service wants to stop as soon as possible.
-            mActivity.finishActivityIfNotFinishing();
+            if (!mActivity.isFinishing()) mActivity.finishAndRemoveTask();
             return;
         }
 
@@ -440,7 +440,7 @@ public class TermuxTerminalSessionActivityClient extends TermuxTerminalSessionCl
         int size = service.getTermuxSessionsSize();
         if (size == 0) {
             // There are no sessions to show, so finish the activity.
-            mActivity.finishActivityIfNotFinishing();
+            if (!mActivity.isFinishing()) mActivity.finishAndRemoveTask();
         } else {
             if (index >= size) {
                 index = size - 1;
