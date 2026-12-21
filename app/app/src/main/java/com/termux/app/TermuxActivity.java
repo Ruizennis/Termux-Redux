@@ -700,8 +700,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         labels.add(getString(R.string.action_report_issue)); ids.add(CONTEXT_MENU_REPORT_ID);
         CharSequence[] items = new CharSequence[labels.size()];
         for (int i = 0; i < labels.size(); i++) items[i] = (String) labels.get(i);
-        com.termux.redux.ReduxPrefs.load(this);
-        boolean oled = com.termux.redux.ReduxPrefs.getUseOled();
+        com.termux.redux.ReduxPrefs.INSTANCE.load(this);
+        boolean oled = com.termux.redux.ReduxPrefs.INSTANCE.getUseOled();
         int bg = oled ? android.graphics.Color.BLACK : 0xFF1C1C1E;
         int dp24 = (int) (24 * getResources().getDisplayMetrics().density);
         android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
