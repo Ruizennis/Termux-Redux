@@ -206,6 +206,7 @@ public final class TerminalEmulator {
     private static final int DECSET_BIT_MOUSE_PROTOCOL_SGR = 1 << 9;
     /** DECSET 2004 - see {@link #paste(String)} */
     private static final int DECSET_BIT_BRACKETED_PASTE_MODE = 1 << 10;
+    private static final int DECSET_BIT_SYNCHRONIZED_OUTPUT = 1 << 20;
     /** Toggled with DECLRMM - http://www.vt100.net/docs/vt510-rm/DECLRMM */
     private static final int DECSET_BIT_LEFTRIGHT_MARGIN_MODE = 1 << 11;
     /** Not really DECSET bit... - http://www.vt100.net/docs/vt510-rm/DECSACE */
@@ -441,6 +442,8 @@ public final class TerminalEmulator {
 
     private static final String LOG_TAG = "TerminalEmulator";
 
+    public boolean isSynchronizedOutput() { return isDecsetInternalBitSet(DECSET_BIT_SYNCHRONIZED_OUTPUT); }
+
     private boolean isDecsetInternalBitSet(int bit) {
         return (mCurrentDecSetFlags & bit) != 0;
     }
@@ -487,6 +490,8 @@ public final class TerminalEmulator {
                 return DECSET_BIT_MOUSE_PROTOCOL_SGR;
             case 2004:
                 return DECSET_BIT_BRACKETED_PASTE_MODE;
+            case 2026:
+                return DECSET_BIT_SYNCHRONIZED_OUTPUT;
             default:
                 return -1;
             // throw new IllegalArgumentException("Unsupported decset: " + decsetBit);
@@ -986,6 +991,15 @@ public final class TerminalEmulator {
                                             case 4: // Underline.
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
                                                 break;
+                                            case 21: // Double underline.
+                                                bits = TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE;
+                                                break;
+                                            case 53: // Overline.
+                                                bits = TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
+                                                break;
+                                            case 55: // Not overlined.
+                                                mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
+                                                continue;
                                             case 5: // Blink.
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_BLINK;
                                                 break;
@@ -1878,6 +1892,9 @@ public final class TerminalEmulator {
             }
             case 2004:
                 // Bracketed paste mode - setting bit is enough.
+                break;
+            case 2026:
+                // Synchronized output mode - read via isSynchronizedOutput().
                 break;
             default:
                 unknownParameter(externalBit);

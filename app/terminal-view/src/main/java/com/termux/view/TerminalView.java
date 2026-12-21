@@ -534,15 +534,35 @@ public final class TerminalView extends View {
         }
     };
 
+    private android.os.PowerManager mReduxPm;
+    private long mReduxLastPmCheckMs = 0L;
+    private boolean mReduxPowerSave = false;
+    private long mReduxSyncStartMs = 0L;
+
     private void requestReduxRedraw() {
         if (getWindowVisibility() != VISIBLE || !isShown()) {
             mReduxBgDirty = true;
             return;
         }
         long now = android.os.SystemClock.uptimeMillis();
-        long minInterval = 16L;
-        android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
-        if (pm != null && pm.isPowerSaveMode()) minInterval = 50L;
+        if (mEmulator != null && mEmulator.isSynchronizedOutput()) {
+            if (mReduxSyncStartMs == 0L) mReduxSyncStartMs = now;
+            if (now - mReduxSyncStartMs < 180L) {
+                if (!mReduxRedrawScheduled) {
+                    mReduxRedrawScheduled = true;
+                    postDelayed(mReduxRedrawRunnable, 20L);
+                }
+                return;
+            }
+        } else {
+            mReduxSyncStartMs = 0L;
+        }
+        if (now - mReduxLastPmCheckMs >= 2000L) {
+            mReduxLastPmCheckMs = now;
+            if (mReduxPm == null) mReduxPm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+            mReduxPowerSave = (mReduxPm != null && mReduxPm.isPowerSaveMode());
+        }
+        long minInterval = mReduxPowerSave ? 50L : 16L;
         long elapsed = now - mReduxLastDrawMs;
         if (elapsed >= minInterval && !mReduxRedrawScheduled) {
             mReduxLastDrawMs = now;
