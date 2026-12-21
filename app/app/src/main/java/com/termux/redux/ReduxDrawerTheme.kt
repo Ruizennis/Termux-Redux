@@ -84,7 +84,7 @@ object ReduxDrawerTheme {
                 }
             }
         }
-        styleBtn(R.id.toggle_keyboard_button, kbBg, stroke)
-        styleBtn(R.id.new_session_button, newBg, null)
+        styleBtn(R.id.toggle_keyboard_button, Color.TRANSPARENT, null)
+        styleBtn(R.id.new_session_button, Color.TRANSPARENT, null)
     }
 }

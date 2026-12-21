@@ -12,7 +12,10 @@
 #include <unistd.h>
 
 #ifndef REDUX_PKG_DEFAULT
-#define REDUX_PKG_DEFAULT "com.reduxD"
+#ifndef REDUX_PKG
+#define REDUX_PKG "com.reduxD"
+#endif
+#define REDUX_PKG_DEFAULT REDUX_PKG
 #endif
 
 static const char *base_name(const char *p) {
@@ -123,6 +126,7 @@ int main(int argc, char **argv) {
     int ne = 0;
 
     if (!strcmp(cmd, "redux-open") || !strcmp(cmd, "termux-open")) {
+        if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) { puts("Usage: redux-open [--content-type MIME] file|url"); return 0; }
         const char *target = NULL, *mime = "";
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "--content-type") && i + 1 < argc) mime = argv[++i];
@@ -138,6 +142,7 @@ int main(int argc, char **argv) {
     }
 
     if (!strcmp(cmd, "redux-share") || !strcmp(cmd, "termux-share")) {
+        if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) { puts("Usage: redux-share [-c MIME] [file]  (or pipe stdin)"); return 0; }
         const char *target = NULL, *mime = "";
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "-c") && i + 1 < argc) mime = argv[++i];
@@ -162,6 +167,7 @@ int main(int argc, char **argv) {
     }
 
     if (!strcmp(cmd, "termux-clipboard-set") || !strcmp(cmd, "redux-clip")) {
+        if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) { puts("Usage: redux-clip [-g|get | -s|set text]  (or pipe stdin)"); return 0; }
         int is_get = (!strcmp(cmd, "redux-clip") && argc > 1 && (!strcmp(argv[1], "-g") || !strcmp(argv[1], "get")));
         if (is_get) return call_provider(pkg, "clip_get", extras, 0, NULL);
         const char *inline_txt = NULL;
@@ -183,6 +189,7 @@ int main(int argc, char **argv) {
     }
 
     if (!strcmp(cmd, "redux-toast") || !strcmp(cmd, "termux-toast")) {
+        if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) { puts("Usage: redux-toast [-s] [message]  (or pipe stdin)"); return 0; }
         int is_short = 0;
         const char *msg = NULL;
         for (int i = 1; i < argc; i++) {
@@ -206,6 +213,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "redux-vibrate") || !strcmp(cmd, "termux-vibrate")) {
         const char *ms = "200";
         for (int i = 1; i < argc; i++) {
+            if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { printf("Usage: %s [-d ms]\n", cmd); return 0; }
             if (!strcmp(argv[i], "-d") && i + 1 < argc) ms = argv[++i];
         }
         snprintf(e1, sizeof(e1), "ms:s:%s", ms);
@@ -214,6 +222,7 @@ int main(int argc, char **argv) {
     }
 
     if (!strcmp(cmd, "redux-dialog") || !strcmp(cmd, "termux-dialog")) {
+        if (argc > 1 && (!strcmp(argv[1], "-h") || !strcmp(argv[1], "--help"))) { puts("Usage: redux-dialog [text|confirm] [-t title] [-i hint]"); return 0; }
         const char *mode = "text", *title = "Redux", *hint = "";
         for (int i = 1; i < argc; i++) {
             if (!strcmp(argv[i], "confirm") || !strcmp(argv[i], "text")) mode = argv[i];

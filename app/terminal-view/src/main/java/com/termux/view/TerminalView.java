@@ -49,6 +49,7 @@ public final class TerminalView extends View {
         boolean onTapUrl(android.content.Context context, String line, int col);
     }
     public static volatile UrlTapHandler sUrlTapHandler;
+    public static volatile UrlTapHandler sUrlDoubleTapHandler;
 
     /** Log terminal view key and IME events. */
     private static boolean TERMINAL_VIEW_KEY_LOGGING_ENABLED = false;
@@ -253,6 +254,12 @@ public final class TerminalView extends View {
 
             @Override
             public boolean onDoubleTap(MotionEvent event) {
+                if (mEmulator != null && sUrlDoubleTapHandler != null && !mEmulator.isMouseTrackingActive() && mRenderer.mFontWidth > 0 && mRenderer.mFontLineSpacing > 0) {
+                    int col = (int) (event.getX() / mRenderer.mFontWidth);
+                    int row = (int) (event.getY() / mRenderer.mFontLineSpacing) + mTopRow;
+                    String line = mEmulator.getScreen().getSelectedText(0, row, mEmulator.mColumns, row);
+                    if (sUrlDoubleTapHandler.onTapUrl(getContext(), line, col)) return true;
+                }
                 // Do not treat is as a single confirmed tap - it may be followed by zoom.
                 return false;
             }

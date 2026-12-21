@@ -1,5 +1,7 @@
 package com.termux.redux.ui
 
+import com.termux.shared.termux.TermuxConstants
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -56,7 +58,7 @@ fun ReduxLogsCard() {
         SwitchRow(
             icon = Icons.Rounded.Description,
             title = "Log .deb patches",
-            subtitle = "Record every package patched for com.reduxD",
+            subtitle = "Record every package patched for ${TermuxConstants.TERMUX_PACKAGE_NAME}",
             checked = logDeb && !disableAll,
             onCheckedChange = {
                 if (!disableAll) {
