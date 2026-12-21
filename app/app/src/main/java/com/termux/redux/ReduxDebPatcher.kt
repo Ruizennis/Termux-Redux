@@ -28,7 +28,7 @@ object ReduxDebPatcher {
     }
 
     private val OLD_PKG = "/data/data/com.termux".encodeToByteArray()
-    private val NEW_PKG = "/data/data/com.reduxD".encodeToByteArray()
+    private val NEW_PKG = "/data/data/${TermuxConstants.TERMUX_PACKAGE_NAME}".encodeToByteArray()
     private val AR_MAGIC = "!<arch>\n".encodeToByteArray()
 
     fun logDir(ctx: Context): File = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/logs").apply { mkdirs() }

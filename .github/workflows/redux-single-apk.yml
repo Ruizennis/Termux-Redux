@@ -2,7 +2,7 @@ name: Redux Single APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, test ]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -32,5 +32,5 @@ jobs:
         run: ./gradlew :app:assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: termux-redux-release-arm64-apk
+          name: termux-redux-${{ github.ref_name }}-arm64-apk
           path: app/app/build/outputs/apk/release/**/*.apk

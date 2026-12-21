@@ -50,8 +50,11 @@ android {
         implementation project(":termux-shared")
     }
 
+    def reduxPkg = project.findProperty("REDUX_PKG") ?: "com.reduxD"
+    def reduxAppName = project.findProperty("REDUX_APP_NAME") ?: "Redux"
+
     defaultConfig {
-        applicationId "com.reduxD"
+        applicationId reduxPkg
         minSdkVersion project.properties.minSdkVersion.toInteger()
         targetSdkVersion project.properties.targetSdkVersion.toInteger()
         versionCode 118
@@ -62,8 +65,8 @@ android {
 
         buildConfigField "String", "TERMUX_PACKAGE_VARIANT", "\"" + project.ext.packageVariant + "\"" // Used by TermuxApplication class
 
-        manifestPlaceholders.TERMUX_PACKAGE_NAME = "com.reduxD"
-        manifestPlaceholders.TERMUX_APP_NAME = "Redux"
+        manifestPlaceholders.TERMUX_PACKAGE_NAME = reduxPkg
+        manifestPlaceholders.TERMUX_APP_NAME = reduxAppName
         manifestPlaceholders.TERMUX_API_APP_NAME = "Termux:API"
         manifestPlaceholders.TERMUX_BOOT_APP_NAME = "Termux:Boot"
         manifestPlaceholders.TERMUX_FLOAT_APP_NAME = "Termux:Float"
@@ -74,6 +77,7 @@ android {
         externalNativeBuild {
             ndkBuild {
                 cFlags "-std=c11", "-Wall", "-Wextra", "-Werror", "-Os", "-fno-stack-protector"
+                arguments "REDUX_PKG=${reduxPkg}"
             }
         }
 
@@ -314,6 +318,17 @@ tasks.configureEach { t ->
                 java.nio.file.Files.copy(src.toPath(), dst.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 println "Packaged lib${name}.so (${dst.length()} bytes)"
             }
+        }
+    }
+}
+
+tasks.named("preBuild") {
+    doFirst {
+        def tc = file("${rootDir}/termux-shared/src/main/java/com/termux/shared/termux/TermuxConstants.java")
+        if (tc.exists()) {
+            def pkg = project.findProperty("REDUX_PKG") ?: "com.reduxD"
+            def txt = tc.text.replaceAll(/public static final String TERMUX_PACKAGE_NAME = "[^"]+";/, "public static final String TERMUX_PACKAGE_NAME = \"${pkg}\";")
+            if (txt != tc.text) tc.text = txt
         }
     }
 }

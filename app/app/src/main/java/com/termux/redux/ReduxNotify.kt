@@ -61,6 +61,7 @@ while [ "${'$'}#" -gt 0 ]; do
         -p) PRIO="${'$'}2"; shift 2 ;;
         -s) SUB="${'$'}2"; shift 2 ;;
         -i) TAG="${'$'}2"; shift 2 ;;
+        -h|--help) echo "Usage: redux-notify [-p low|default|high] [-s subtext] [-i tag] [-q] [title] body"; exit 0 ;;
         -q) PRIO="low"; shift ;;
         --) shift; break ;;
         -*) shift ;;

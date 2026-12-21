@@ -12,7 +12,10 @@
 #include <unistd.h>
 
 #ifndef REDUX_PKG_DEFAULT
-#define REDUX_PKG_DEFAULT "com.reduxD"
+#ifndef REDUX_PKG
+#define REDUX_PKG "com.reduxD"
+#endif
+#define REDUX_PKG_DEFAULT REDUX_PKG
 #endif
 
 static const char *base_name(const char *p) {
@@ -206,6 +209,7 @@ int main(int argc, char **argv) {
     if (!strcmp(cmd, "redux-vibrate") || !strcmp(cmd, "termux-vibrate")) {
         const char *ms = "200";
         for (int i = 1; i < argc; i++) {
+            if (!strcmp(argv[i], "-h") || !strcmp(argv[i], "--help")) { printf("Usage: %s [-d ms]\n", cmd); return 0; }
             if (!strcmp(argv[i], "-d") && i + 1 < argc) ms = argv[++i];
         }
         snprintf(e1, sizeof(e1), "ms:s:%s", ms);

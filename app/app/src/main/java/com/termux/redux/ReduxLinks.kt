@@ -27,10 +27,16 @@ object ReduxLinks {
 
     fun init(ctx: Context? = null) {
         ctx?.let { applyPrefs(it) }
+        TerminalView.sUrlDoubleTapHandler = TerminalView.UrlTapHandler { c, line, col ->
+            val url = findUrlAt(line, col) ?: return@UrlTapHandler false
+            lastUrl = null; lastTapMs = 0L
+            openUrl(c, url)
+            true
+        }
         TerminalView.sUrlTapHandler = TerminalView.UrlTapHandler { ctx, line, col ->
             val url = findUrlAt(line, col) ?: return@UrlTapHandler false
             val now = SystemClock.elapsedRealtime()
-            if (url == lastUrl && (now - lastTapMs) <= 650L) {
+            if (url == lastUrl && (now - lastTapMs) <= 900L) {
                 lastUrl = null
                 lastTapMs = 0L
                 openUrl(ctx, url)

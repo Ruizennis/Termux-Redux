@@ -1,3 +1,6 @@
+#ifndef REDUX_PKG
+#define REDUX_PKG "com.reduxD"
+#endif
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <fcntl.h>
@@ -11,7 +14,7 @@
 #include <zlib.h>
 
 static const char OLD_PKG[] = "/data/data/com.termux";
-static const char NEW_PKG[] = "/data/data/com.reduxD";
+static const char NEW_PKG[] = "/data/data/" REDUX_PKG;
 static const size_t PKG_LEN = sizeof(OLD_PKG) - 1;
 static const char AR_MAGIC[8] = "!<arch>\n";
 
@@ -125,7 +128,7 @@ static unsigned char *read_fd_grow(int fd, size_t *out_len) {
 
 static unsigned char *run_filter(const char *tool, const char *arg1, const char *arg2,
                                  const unsigned char *in, size_t in_len, size_t *out_len) {
-    char tmpl[] = "/data/data/com.reduxD/files/usr/tmp/.rdxhkXXXXXX";
+    char tmpl[] = "/data/data/" REDUX_PKG "/files/usr/tmp/.rdxhkXXXXXX";
     int tfd = mkstemp(tmpl);
     if (tfd < 0) return NULL;
     if (write_all(tfd, in, in_len) != 0) { close(tfd); unlink(tmpl); return NULL; }
@@ -216,9 +219,9 @@ static int patch_member(const char *name, const unsigned char *in, size_t in_len
     if (ends_with(name, ".gz")) {
         kind = 1; raw = gzip_decompress(in, in_len, &raw_len);
     } else if (ends_with(name, ".xz")) {
-        kind = 2; raw = run_filter("/data/data/com.reduxD/files/usr/bin/xz", "-dc", NULL, in, in_len, &raw_len);
+        kind = 2; raw = run_filter("/data/data/" REDUX_PKG "/files/usr/bin/xz", "-dc", NULL, in, in_len, &raw_len);
     } else if (ends_with(name, ".zst")) {
-        kind = 3; raw = run_filter("/data/data/com.reduxD/files/usr/bin/zstd", "-dcq", NULL, in, in_len, &raw_len);
+        kind = 3; raw = run_filter("/data/data/" REDUX_PKG "/files/usr/bin/zstd", "-dcq", NULL, in, in_len, &raw_len);
     } else if (ends_with(name, ".tar")) {
         kind = 0;
         raw = (unsigned char *)malloc(in_len);
