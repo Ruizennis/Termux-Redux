@@ -9,8 +9,8 @@
     -->
     <style name="Theme.BaseActivity.DayNight.DarkActionBar" parent="Theme.MaterialComponents">
         <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/red_400</item>
-        <item name="colorPrimaryVariant">@color/red_800</item>
+        <item name="colorPrimary">@color/white</item>
+        <item name="colorPrimaryVariant">@color/black</item>
         <item name="colorOnPrimary">@color/black</item>
 
         <!-- Secondary brand color. -->
@@ -24,6 +24,8 @@
 
         <!-- Text color. -->
         <item name="android:textColorLink">@color/blue_link_dark</item>
+        <item name="android:colorBackgroundFloating">@color/black</item>
+        <item name="colorSurface">@color/black</item>
     </style>
 
     <!-- BaseActivity DayNight NoActionBar theme. -->
@@ -42,8 +44,8 @@
      -->
     <style name="ThemeOverlay.BaseDialog.DayNight" parent="ThemeOverlay.MaterialComponents.MaterialAlertDialog">
         <!-- Primary brand color. -->
-        <item name="colorPrimary">@color/red_400</item>
-        <item name="colorPrimaryVariant">@color/red_800</item>
+        <item name="colorPrimary">@color/white</item>
+        <item name="colorPrimaryVariant">@color/black</item>
         <item name="colorOnPrimary">@color/black</item>
 
         <!-- Secondary brand color. -->
@@ -52,7 +54,9 @@
         <item name="colorOnSecondary">@color/black</item>
 
         <!-- Surface color. -->
-        <item name="colorSurface">@color/design_dark_default_color_surface</item>
+        <item name="colorSurface">@color/black</item>
+        <item name="android:colorBackgroundFloating">@color/black</item>
+        <item name="android:windowBackground">@color/black</item>
         <item name="colorOnSurface">@color/design_dark_default_color_on_surface</item>
 
         <!-- Dialog title panel style. -->
