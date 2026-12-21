@@ -2,11 +2,11 @@
 
 <!DOCTYPE resources [
     <!ENTITY TERMUX_PACKAGE_NAME "com.redux.termux.app">
-    <!ENTITY TERMUX_APP_NAME "Termux Redux">
+    <!ENTITY TERMUX_APP_NAME "Redux">
     <!ENTITY TERMUX_API_APP_NAME "Termux:API">
     <!ENTITY TERMUX_BOOT_APP_NAME "Termux:Boot">
     <!ENTITY TERMUX_FLOAT_APP_NAME "Termux:Float">
-    <!ENTITY TERMUX_STYLING_APP_NAME "Termux Redux:Styling">
+    <!ENTITY TERMUX_STYLING_APP_NAME "Redux:Styling">
     <!ENTITY TERMUX_TASKER_APP_NAME "Termux:Tasker">
     <!ENTITY TERMUX_WIDGET_APP_NAME "Termux:Widget">
     ]>

@@ -184,7 +184,9 @@ fun ReduxSettingsScreen(
                         Text("Based on the open-source Termux app (GPLv3).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             ChromeSettingsRow(Icons.Rounded.Terminal, "Termux Redux on GitHub", "github.com/Ruizennis/Termux-Redux", isFirst = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Ruizennis/Termux-Redux"))) }
-                            ChromeSettingsRow(Icons.Rounded.Info, "Upstream Termux", "github.com/termux/termux-app", isLast = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-app"))) }
+                            ChromeSettingsRow(Icons.Rounded.Info, "Upstream Termux", "github.com/termux/termux-app") { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-app"))) }
+                            ChromeSettingsRow(Icons.Rounded.Info, "Termux Packages", "github.com/termux/termux-packages") { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-packages"))) }
+                            ChromeSettingsRow(Icons.Rounded.Info, "License", "GNU GPL v3.0", isLast = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.gnu.org/licenses/gpl-3.0.html"))) }
                         }
                     }
                 }
