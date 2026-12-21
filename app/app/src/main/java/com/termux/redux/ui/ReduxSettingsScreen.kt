@@ -214,7 +214,8 @@ fun ReduxSettingsScreen(
                     onCheckedChange = {
                         useOled = it
                         ReduxPrefs.save(context) { putBoolean("use_oled", it) }
-                        onThemeChanged(themeMode, useDynamicColors, accentPreset)
+                        ReduxPrefs.load(context)
+                        (context as? android.app.Activity)?.recreate()
                     },
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

@@ -991,15 +991,6 @@ public final class TerminalEmulator {
                                             case 4: // Underline.
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
                                                 break;
-                                            case 21: // Double underline.
-                                                bits = TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE;
-                                                break;
-                                            case 53: // Overline.
-                                                bits = TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
-                                                break;
-                                            case 55: // Not overlined.
-                                                mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
-                                                continue;
                                             case 5: // Blink.
                                                 bits = TextStyle.CHARACTER_ATTRIBUTE_BLINK;
                                                 break;
@@ -2506,10 +2497,14 @@ public final class TerminalEmulator {
                     // Sub parameter, see https://sw.kovidgoyal.net/kitty/underlines/
                     i++;
                     if (mArgs[i] == 0) {
-                        // No underline.
-                        mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
+                        mEffect &= ~(TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE | TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE | TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_CURLY | TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOTTED);
+                    } else if (mArgs[i] == 2) {
+                        mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE;
+                    } else if (mArgs[i] == 3) {
+                        mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_CURLY;
+                    } else if (mArgs[i] == 4 || mArgs[i] == 5) {
+                        mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOTTED;
                     } else {
-                        // Different variations of underlines: https://sw.kovidgoyal.net/kitty/underlines/
                         mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
                     }
                 } else {
@@ -2527,6 +2522,12 @@ public final class TerminalEmulator {
                 // Exit alt charset (TERM=linux) - ignore.
             } else if (code == 11) {
                 // Enter alt charset (TERM=linux) - ignore.
+            } else if (code == 21) {
+                mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE;
+            } else if (code == 53) {
+                mEffect |= TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
+            } else if (code == 55) {
+                mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
             } else if (code == 22) { // Normal color or intensity, neither bright, bold nor faint.
                 mEffect &= ~(TextStyle.CHARACTER_ATTRIBUTE_BOLD | TextStyle.CHARACTER_ATTRIBUTE_DIM);
             } else if (code == 23) { // not italic, but rarely used as such; clears standout with TERM=screen
