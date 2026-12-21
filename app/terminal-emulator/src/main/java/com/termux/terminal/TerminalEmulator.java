@@ -206,6 +206,7 @@ public final class TerminalEmulator {
     private static final int DECSET_BIT_MOUSE_PROTOCOL_SGR = 1 << 9;
     /** DECSET 2004 - see {@link #paste(String)} */
     private static final int DECSET_BIT_BRACKETED_PASTE_MODE = 1 << 10;
+    private static final int DECSET_BIT_SYNCHRONIZED_OUTPUT = 1 << 20;
     /** Toggled with DECLRMM - http://www.vt100.net/docs/vt510-rm/DECLRMM */
     private static final int DECSET_BIT_LEFTRIGHT_MARGIN_MODE = 1 << 11;
     /** Not really DECSET bit... - http://www.vt100.net/docs/vt510-rm/DECSACE */
@@ -441,6 +442,8 @@ public final class TerminalEmulator {
 
     private static final String LOG_TAG = "TerminalEmulator";
 
+    public boolean isSynchronizedOutput() { return isDecsetInternalBitSet(DECSET_BIT_SYNCHRONIZED_OUTPUT); }
+
     private boolean isDecsetInternalBitSet(int bit) {
         return (mCurrentDecSetFlags & bit) != 0;
     }
@@ -487,6 +490,8 @@ public final class TerminalEmulator {
                 return DECSET_BIT_MOUSE_PROTOCOL_SGR;
             case 2004:
                 return DECSET_BIT_BRACKETED_PASTE_MODE;
+            case 2026:
+                return DECSET_BIT_SYNCHRONIZED_OUTPUT;
             default:
                 return -1;
             // throw new IllegalArgumentException("Unsupported decset: " + decsetBit);
@@ -1879,6 +1884,9 @@ public final class TerminalEmulator {
             case 2004:
                 // Bracketed paste mode - setting bit is enough.
                 break;
+            case 2026:
+                // Synchronized output mode - read via isSynchronizedOutput().
+                break;
             default:
                 unknownParameter(externalBit);
                 break;
@@ -2489,10 +2497,14 @@ public final class TerminalEmulator {
                     // Sub parameter, see https://sw.kovidgoyal.net/kitty/underlines/
                     i++;
                     if (mArgs[i] == 0) {
-                        // No underline.
-                        mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
+                        mEffect &= ~(TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE | TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE | TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_CURLY | TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOTTED);
+                    } else if (mArgs[i] == 2) {
+                        mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE;
+                    } else if (mArgs[i] == 3) {
+                        mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_CURLY;
+                    } else if (mArgs[i] == 4 || mArgs[i] == 5) {
+                        mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOTTED;
                     } else {
-                        // Different variations of underlines: https://sw.kovidgoyal.net/kitty/underlines/
                         mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE;
                     }
                 } else {
@@ -2510,6 +2522,12 @@ public final class TerminalEmulator {
                 // Exit alt charset (TERM=linux) - ignore.
             } else if (code == 11) {
                 // Enter alt charset (TERM=linux) - ignore.
+            } else if (code == 21) {
+                mEffect |= TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE;
+            } else if (code == 53) {
+                mEffect |= TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
+            } else if (code == 55) {
+                mEffect &= ~TextStyle.CHARACTER_ATTRIBUTE_OVERLINE;
             } else if (code == 22) { // Normal color or intensity, neither bright, bold nor faint.
                 mEffect &= ~(TextStyle.CHARACTER_ATTRIBUTE_BOLD | TextStyle.CHARACTER_ATTRIBUTE_DIM);
             } else if (code == 23) { // not italic, but rarely used as such; clears standout with TERM=screen

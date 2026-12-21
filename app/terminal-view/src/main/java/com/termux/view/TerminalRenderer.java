@@ -319,6 +319,8 @@ public final class TerminalRenderer {
         int backColor = TextStyle.decodeBackColor(textStyle);
         final boolean bold = (effect & (TextStyle.CHARACTER_ATTRIBUTE_BOLD | TextStyle.CHARACTER_ATTRIBUTE_BLINK)) != 0;
         final boolean underline = (effect & TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE) != 0;
+        final boolean doubleUnderline = (effect & TextStyle.CHARACTER_ATTRIBUTE_UNDERLINE_DOUBLE) != 0;
+        final boolean overline = (effect & TextStyle.CHARACTER_ATTRIBUTE_OVERLINE) != 0;
         final boolean italic = (effect & TextStyle.CHARACTER_ATTRIBUTE_ITALIC) != 0;
         final boolean strikeThrough = (effect & TextStyle.CHARACTER_ATTRIBUTE_STRIKETHROUGH) != 0;
         final boolean dim = (effect & TextStyle.CHARACTER_ATTRIBUTE_DIM) != 0;
@@ -388,10 +390,15 @@ public final class TerminalRenderer {
             mTextPaint.setColor(foreColor);
 
             // The text alignment is the default Paint.Align.LEFT.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                canvas.drawTextRun(text, startCharIndex, runWidthChars, startCharIndex, runWidthChars, left, y - mFontLineSpacingAndAscent, false, mTextPaint);
-            } else {
-                canvas.drawText(text, startCharIndex, runWidthChars, left, y - mFontLineSpacingAndAscent, mTextPaint);
+            canvas.drawTextRun(text, startCharIndex, runWidthChars, startCharIndex, runWidthChars, left, y - mFontLineSpacingAndAscent, false, mTextPaint);
+            if (doubleUnderline) {
+                float uy1 = y - mFontLineSpacingAndAscent + Math.max(2f, mFontLineSpacing * 0.1f);
+                canvas.drawLine(left, uy1, right, uy1, mTextPaint);
+                canvas.drawLine(left, uy1 + 3f, right, uy1 + 3f, mTextPaint);
+            }
+            if (overline) {
+                float oy = y - mFontLineSpacing + 1f;
+                canvas.drawLine(left, oy, right, oy, mTextPaint);
             }
         }
 

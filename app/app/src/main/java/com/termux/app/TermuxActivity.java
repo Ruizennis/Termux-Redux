@@ -39,7 +39,6 @@ import com.termux.shared.data.DataUtils;
 import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.termux.TermuxConstants.TERMUX_APP.TERMUX_ACTIVITY;
 import com.termux.app.activities.SettingsActivity;
-import com.termux.styling.TermuxStyleActivity;
 import com.termux.shared.termux.crash.TermuxCrashUtils;
 import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences;
 import com.termux.app.terminal.TermuxSessionsListViewController;
@@ -176,16 +175,13 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     private float mTerminalToolbarDefaultHeight;
 
 
-    private static final int CONTEXT_MENU_SELECT_URL_ID = 0;
     private static final int CONTEXT_MENU_SHARE_TRANSCRIPT_ID = 1;
     private static final int CONTEXT_MENU_SHARE_SELECTED_TEXT = 10;
     private static final int CONTEXT_MENU_AUTOFILL_USERNAME = 11;
     private static final int CONTEXT_MENU_AUTOFILL_PASSWORD = 2;
     private static final int CONTEXT_MENU_RESET_TERMINAL_ID = 3;
     private static final int CONTEXT_MENU_KILL_PROCESS_ID = 4;
-    private static final int CONTEXT_MENU_STYLING_ID = 5;
     private static final int CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON = 6;
-    private static final int CONTEXT_MENU_HELP_ID = 7;
     private static final int CONTEXT_MENU_SETTINGS_ID = 8;
     private static final int CONTEXT_MENU_REPORT_ID = 9;
 
@@ -660,32 +656,57 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
     @Override
     public void onCreateContextMenu(ContextMenu menu, View v, ContextMenuInfo menuInfo) {
-        TerminalSession currentSession = getCurrentSession();
-        if (currentSession == null) return;
-
-        boolean autoFillEnabled = mTerminalView.isAutoFillEnabled();
-
-        menu.add(Menu.NONE, CONTEXT_MENU_SELECT_URL_ID, Menu.NONE, R.string.action_select_url);
-        menu.add(Menu.NONE, CONTEXT_MENU_SHARE_TRANSCRIPT_ID, Menu.NONE, R.string.action_share_transcript);
-        if (!DataUtils.isNullOrEmpty(mTerminalView.getStoredSelectedText()))
-            menu.add(Menu.NONE, CONTEXT_MENU_SHARE_SELECTED_TEXT, Menu.NONE, R.string.action_share_selected_text);
-        if (autoFillEnabled)
-            menu.add(Menu.NONE, CONTEXT_MENU_AUTOFILL_USERNAME, Menu.NONE, R.string.action_autofill_username);
-        if (autoFillEnabled)
-            menu.add(Menu.NONE, CONTEXT_MENU_AUTOFILL_PASSWORD, Menu.NONE, R.string.action_autofill_password);
-        menu.add(Menu.NONE, CONTEXT_MENU_RESET_TERMINAL_ID, Menu.NONE, R.string.action_reset_terminal);
-        menu.add(Menu.NONE, CONTEXT_MENU_KILL_PROCESS_ID, Menu.NONE, getResources().getString(R.string.action_kill_process, getCurrentSession().getPid())).setEnabled(currentSession.isRunning());
-        menu.add(Menu.NONE, CONTEXT_MENU_STYLING_ID, Menu.NONE, R.string.action_style_terminal);
-        menu.add(Menu.NONE, CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON, Menu.NONE, R.string.action_toggle_keep_screen_on).setCheckable(true).setChecked(mPreferences.shouldKeepScreenOn());
-        menu.add(Menu.NONE, CONTEXT_MENU_HELP_ID, Menu.NONE, R.string.action_open_help);
-        menu.add(Menu.NONE, CONTEXT_MENU_SETTINGS_ID, Menu.NONE, R.string.action_open_settings);
-        menu.add(Menu.NONE, CONTEXT_MENU_REPORT_ID, Menu.NONE, R.string.action_report_issue);
+        menu.clear();
+        showReduxMoreMenu();
     }
 
     /** Hook system menu to show context menu instead. */
+    public void showReduxMoreMenu() {
+        TerminalSession currentSession = getCurrentSession();
+        if (currentSession == null) return;
+        boolean autoFillEnabled = mTerminalView.isAutoFillEnabled();
+        java.util.ArrayList labels = new java.util.ArrayList();
+        java.util.ArrayList ids = new java.util.ArrayList();
+        labels.add(getString(R.string.action_share_transcript)); ids.add(CONTEXT_MENU_SHARE_TRANSCRIPT_ID);
+        if (!DataUtils.isNullOrEmpty(mTerminalView.getStoredSelectedText())) {
+            labels.add(getString(R.string.action_share_selected_text)); ids.add(CONTEXT_MENU_SHARE_SELECTED_TEXT);
+        }
+        if (autoFillEnabled) {
+            labels.add(getString(R.string.action_autofill_username)); ids.add(CONTEXT_MENU_AUTOFILL_USERNAME);
+            labels.add(getString(R.string.action_autofill_password)); ids.add(CONTEXT_MENU_AUTOFILL_PASSWORD);
+        }
+        labels.add(getString(R.string.action_reset_terminal)); ids.add(CONTEXT_MENU_RESET_TERMINAL_ID);
+        if (currentSession.isRunning()) {
+            labels.add(getString(R.string.action_kill_process, currentSession.getPid())); ids.add(CONTEXT_MENU_KILL_PROCESS_ID);
+        }
+        boolean keepOn = mPreferences.shouldKeepScreenOn();
+        labels.add((keepOn ? "\u2713  " : "    ") + getString(R.string.action_toggle_keep_screen_on)); ids.add(CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON);
+        labels.add(getString(R.string.action_open_settings)); ids.add(CONTEXT_MENU_SETTINGS_ID);
+        labels.add(getString(R.string.action_report_issue)); ids.add(CONTEXT_MENU_REPORT_ID);
+        CharSequence[] items = new CharSequence[labels.size()];
+        for (int i = 0; i < labels.size(); i++) items[i] = (String) labels.get(i);
+        com.termux.redux.ReduxPrefs.INSTANCE.load(this);
+        boolean oled = com.termux.redux.ReduxPrefs.INSTANCE.getUseOled();
+        int bg = oled ? android.graphics.Color.BLACK : 0xFF1C1C1E;
+        int dp24 = (int) (24 * getResources().getDisplayMetrics().density);
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+        gd.setColor(bg);
+        gd.setCornerRadius(dp24);
+        gd.setStroke(1, 0x26FFFFFF);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setItems(items, (d, which) -> {
+                int id = (Integer) ids.get(which);
+                android.view.MenuItem fake = new android.widget.PopupMenu(this, mTerminalView).getMenu().add(android.view.Menu.NONE, id, android.view.Menu.NONE, items[which]);
+                onContextItemSelected(fake);
+            })
+            .create();
+        dialog.show();
+        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(gd);
+    }
+
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
-        mTerminalView.showContextMenu();
+        showReduxMoreMenu();
         return false;
     }
 
@@ -694,9 +715,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         TerminalSession session = getCurrentSession();
 
         switch (item.getItemId()) {
-            case CONTEXT_MENU_SELECT_URL_ID:
-                mTermuxTerminalViewClient.showUrlSelection();
-                return true;
             case CONTEXT_MENU_SHARE_TRANSCRIPT_ID:
                 mTermuxTerminalViewClient.shareSessionTranscript();
                 return true;
@@ -715,14 +733,8 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             case CONTEXT_MENU_KILL_PROCESS_ID:
                 showKillSessionDialog(session);
                 return true;
-            case CONTEXT_MENU_STYLING_ID:
-                showStylingDialog();
-                return true;
             case CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON:
                 toggleKeepScreenOn();
-                return true;
-            case CONTEXT_MENU_HELP_ID:
-                // HelpActivity removed in Termux Redux
                 return true;
             case CONTEXT_MENU_SETTINGS_ID:
                 ActivityUtils.startActivity(this, new Intent(this, SettingsActivity.class));
@@ -766,9 +778,6 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         }
     }
 
-    private void showStylingDialog() {
-        startActivity(new Intent(this, TermuxStyleActivity.class));
-    }
     private void toggleKeepScreenOn() {
         if (mTerminalView.getKeepScreenOn()) {
             mTerminalView.setKeepScreenOn(false);
