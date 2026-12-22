@@ -680,7 +680,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             labels.add(getString(R.string.action_kill_process, currentSession.getPid())); ids.add(CONTEXT_MENU_KILL_PROCESS_ID);
         }
         boolean keepOn = mPreferences.shouldKeepScreenOn();
-        labels.add((keepOn ? "\u2713  " : "    ") + getString(R.string.action_toggle_keep_screen_on)); ids.add(CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON);
+        labels.add(getString(R.string.action_toggle_keep_screen_on)); ids.add(CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON);
         labels.add(getString(R.string.action_open_settings)); ids.add(CONTEXT_MENU_SETTINGS_ID);
         labels.add(getString(R.string.action_report_issue)); ids.add(CONTEXT_MENU_REPORT_ID);
         CharSequence[] items = new CharSequence[labels.size()];
@@ -693,8 +693,9 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         gd.setColor(bg);
         gd.setCornerRadius(dp24);
         gd.setStroke(1, 0x26FFFFFF);
-        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setItems(items, (d, which) -> {
+        android.app.AlertDialog dialog;
+        android.widget.BaseAdapter adapter = new android.widget.BaseAdapter() { public int getCount() { return items.length; } public Object getItem(int i) { return items[i]; } public long getItemId(int i) { return i; } public View getView(int pos, View cv, android.view.ViewGroup par) { android.widget.LinearLayout row = new android.widget.LinearLayout(TermuxActivity.this); row.setOrientation(android.widget.LinearLayout.HORIZONTAL); row.setGravity(android.view.Gravity.CENTER_VERTICAL); float d = getResources().getDisplayMetrics().density; row.setPadding((int)(24*d), (int)(14*d), (int)(24*d), (int)(14*d)); android.widget.TextView tv = new android.widget.TextView(TermuxActivity.this); tv.setText(items[pos]); tv.setTextColor(android.graphics.Color.WHITE); tv.setTextSize(16); tv.setLayoutParams(new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)); row.addView(tv); if ((Integer) ids.get(pos) == CONTEXT_MENU_TOGGLE_KEEP_SCREEN_ON && keepOn) { android.widget.TextView chk = new android.widget.TextView(TermuxActivity.this); chk.setText("\u2713"); chk.setTextColor(android.graphics.Color.WHITE); chk.setTextSize(16); row.addView(chk); } return row; } };
+        dialog = new android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert).setAdapter(adapter, (d, which) -> {
                 int id = (Integer) ids.get(which);
                 android.view.MenuItem fake = new android.widget.PopupMenu(this, mTerminalView).getMenu().add(android.view.Menu.NONE, id, android.view.Menu.NONE, items[which]);
                 onContextItemSelected(fake);

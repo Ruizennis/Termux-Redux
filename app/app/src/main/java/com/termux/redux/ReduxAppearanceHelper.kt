@@ -61,7 +61,22 @@ object ReduxAppearanceHelper {
             )
             window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             window.decorView.background = ColorDrawable(Color.TRANSPARENT)
-            val scrimAlpha = (ReduxPrefs.bgDim * 255).toInt().coerceIn(0, 255)
+            val effAlpha = (1f - ReduxPrefs.bgOpacity.coerceIn(0f, 1f)).coerceAtLeast(ReduxPrefs.bgDim.coerceIn(0f, 1f))
+            val scrimAlpha = (effAlpha * 255).toInt().coerceIn(0, 255)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val blurPx = TypedValue.applyDimension(
+                    TypedValue.COMPLEX_UNIT_DIP,
+                    ReduxPrefs.bgBlurDp,
+                    activity.resources.displayMetrics,
+                ).toInt()
+                if (blurPx > 0) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.setBackgroundBlurRadius(blurPx)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.setBackgroundBlurRadius(0)
+                }
+            }
             rootView?.setBackgroundColor(Color.argb(scrimAlpha, 0, 0, 0))
             drawerLayout?.setBackgroundColor(Color.TRANSPARENT)
             terminalView?.setBackgroundColor(Color.TRANSPARENT)

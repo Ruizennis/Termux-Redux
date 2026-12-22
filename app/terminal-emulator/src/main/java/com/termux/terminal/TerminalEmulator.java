@@ -419,6 +419,8 @@ public final class TerminalEmulator {
      */
     int mForeColor, mBackColor, mUnderlineColor;
 
+    private final KittyGraphicsHandler mKittyGraphics = new KittyGraphicsHandler(this);
+
     /** Current {@link TextStyle} effect. */
     int mEffect;
 
@@ -2615,6 +2617,7 @@ public final class TerminalEmulator {
                 continueSequence(ESC_APC__ESC);
                 break;
             default:
+                if (mKittyGraphics.acceptByte(b)) { continueSequence(ESC_APC); return; }
                 if (!collectTerminalControlArgs(b)) return;
         }
     }
@@ -2625,8 +2628,8 @@ public final class TerminalEmulator {
     private void receiveApcEsc(final int b) {
         switch (b) {
             case '\\':
-                //doApc();
-                //clearApcTypeVariables();
+                doApc();
+                clearApcTypeVariables();
                 break;
             default:
                 // The ESC character was not followed by a \, so insert the ESC and
@@ -2646,7 +2649,11 @@ public final class TerminalEmulator {
     /**
      * Do {@link #ESC_APC}. Check its docs for more info.
      */
-    private void doApc() {}
+    private void doApc() { mKittyGraphics.finish(); }
+
+    TerminalBuffer getKittyScreen() { return mScreen; }
+    void sendKittyResponse(String resp) { mSession.write(resp); }
+    void setKittyCursorPosition(int col, int row) { mCursorCol = Math.max(0, Math.min(mColumns - 1, col)); mCursorRow = Math.max(0, Math.min(mRows - 1, row)); }
 
 
 

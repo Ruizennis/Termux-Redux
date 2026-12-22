@@ -1,0 +1,370 @@
+package com.termux.terminal;
+
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * Kitty Graphics Protocol MVP handler (ESC _ G ... ESC \).
+ * Supports t=d (PNG f=100, RGBA f=32, RGB f=24), t=f/t=t (sandbox/storage restricted),
+ * chunked m=1/m=0, 48 MB LRU cache (4096px max dim), a=q/q=0/1/2 replies,
+ * and a=T / a=t / a=p / a=d with c=/r=/C=.
+ */
+public final class KittyGraphicsHandler {
+    private static final long MAX_CACHE_BYTES = 48L * 1024L * 1024L;
+    private static final int MAX_DIMENSION = 4096;
+
+
+    private final TerminalEmulator mEmulator;
+    private final ByteArrayOutputStream mApcBuf = new ByteArrayOutputStream();
+    private boolean mInKitty = false;
+    private boolean mDecided = false;
+
+    // Chunked transfer state
+    private boolean mChunkActive = false;
+    private final Map<String, String> mChunkParams = new HashMap<>();
+    private final ByteArrayOutputStream mChunkPayload = new ByteArrayOutputStream();
+
+    // 48 MB LRU image cache keyed by Kitty image id
+    private long mCacheBytes = 0;
+    private final LinkedHashMap<Integer, Bitmap> mImageCache =
+        new LinkedHashMap<>(16, 0.75f, true);
+    // Maps Kitty image id -> active TerminalBuffer bitmapNum
+    private final Map<Integer, Integer> mIdToBitmapNum = new HashMap<>();
+    private int mNextAutoId = 1;
+
+    KittyGraphicsHandler(TerminalEmulator emulator) {
+        mEmulator = emulator;
+    }
+
+    /** Returns true if this APC byte was consumed by Kitty Graphics. */
+    boolean acceptByte(int b) {
+        if (!mDecided) {
+            mDecided = true;
+            if (b == 'G') {
+                mInKitty = true;
+                mApcBuf.reset();
+                return true;
+            }
+            return false;
+        }
+        if (!mInKitty) return false;
+        if (mApcBuf.size() < MAX_CACHE_BYTES) {
+            mApcBuf.write(b & 0xFF);
+        }
+        return true;
+    }
+
+    void finish() {
+        boolean wasKitty = mInKitty;
+        mInKitty = false;
+        mDecided = false;
+        if (!wasKitty) {
+            mApcBuf.reset();
+            return;
+        }
+        String raw = new String(mApcBuf.toByteArray(), StandardCharsets.US_ASCII);
+        mApcBuf.reset();
+        handleCommand(raw);
+    }
+
+    void reset() {
+        mInKitty = false;
+        mDecided = false;
+        mApcBuf.reset();
+        mChunkActive = false;
+        mChunkParams.clear();
+        mChunkPayload.reset();
+    }
+
+    private void handleCommand(String raw) {
+        int semi = raw.indexOf(';');
+        String header = semi >= 0 ? raw.substring(0, semi) : raw;
+        String payloadStr = semi >= 0 ? raw.substring(semi + 1) : "";
+
+        Map<String, String> params = new HashMap<>();
+        if (!header.isEmpty()) {
+            String[] parts = header.split(",");
+            for (String p : parts) {
+                int eq = p.indexOf('=');
+                if (eq > 0) {
+                    params.put(p.substring(0, eq).trim(), p.substring(eq + 1).trim());
+                }
+            }
+        }
+
+        int more = parseInt(params, "m", 0);
+        if (mChunkActive) {
+            if (!payloadStr.isEmpty()) {
+                byte[] chunkBytes = payloadStr.getBytes(StandardCharsets.US_ASCII);
+                if (mChunkPayload.size() + chunkBytes.length <= MAX_CACHE_BYTES * 2) {
+                    mChunkPayload.write(chunkBytes, 0, chunkBytes.length);
+                }
+            }
+            if (more == 1) return;
+            Map<String, String> merged = new HashMap<>(mChunkParams);
+            merged.putAll(params);
+            byte[] fullPayload = mChunkPayload.toByteArray();
+            mChunkActive = false;
+            mChunkParams.clear();
+            mChunkPayload.reset();
+            execute(merged, fullPayload);
+            return;
+        }
+
+        if (more == 1) {
+            mChunkActive = true;
+            mChunkParams.clear();
+            mChunkParams.putAll(params);
+            mChunkPayload.reset();
+            if (!payloadStr.isEmpty()) {
+                byte[] chunkBytes = payloadStr.getBytes(StandardCharsets.US_ASCII);
+                mChunkPayload.write(chunkBytes, 0, chunkBytes.length);
+            }
+            return;
+        }
+
+        execute(params, payloadStr.getBytes(StandardCharsets.US_ASCII));
+    }
+
+    private void execute(Map<String, String> params, byte[] payloadAscii) {
+        String action = params.getOrDefault("a", "T");
+        int imageId = parseInt(params, "i", 0);
+        int quiet = parseInt(params, "q", 0);
+
+        if ("d".equals(action)) {
+            handleDelete(params);
+            return;
+        }
+
+        if ("p".equals(action)) {
+            Bitmap bmp = mImageCache.get(imageId);
+            if (bmp == null) {
+                reply(imageId, quiet, "ENOENT:image not found");
+                return;
+            }
+            placeBitmap(imageId, bmp, params);
+            reply(imageId, quiet, "OK");
+            return;
+        }
+
+        if ("q".equals(action)) {
+            Bitmap bmp = decodePayload(params, payloadAscii);
+            if (bmp != null) {
+                bmp.recycle();
+                reply(imageId, quiet, "OK");
+            } else {
+                reply(imageId, quiet, "EINVAL:decode failed");
+            }
+            return;
+        }
+
+        // a=T (transmit+display) or a=t (transmit only)
+        Bitmap bmp = decodePayload(params, payloadAscii);
+        if (bmp == null) {
+            reply(imageId, quiet, "EINVAL:decode failed");
+            return;
+        }
+        int id = imageId > 0 ? imageId : mNextAutoId++;
+        putCachedBitmap(id, bmp);
+        if ("T".equals(action)) {
+            placeBitmap(id, bmp, params);
+        }
+        reply(id, quiet, "OK");
+    }
+
+    private Bitmap decodePayload(Map<String, String> params, byte[] payloadAscii) {
+        try {
+            String transmission = params.getOrDefault("t", "d");
+            int format = parseInt(params, "f", 32);
+            int width = parseInt(params, "s", 0);
+            int height = parseInt(params, "v", 0);
+
+            byte[] rawBytes;
+            if ("d".equals(transmission)) {
+                rawBytes = Base64.decode(payloadAscii, Base64.DEFAULT);
+            } else if ("f".equals(transmission) || "t".equals(transmission)) {
+                String path = new String(Base64.decode(payloadAscii, Base64.DEFAULT), StandardCharsets.UTF_8).trim();
+                File f = new File(path);
+                if (!isAllowedPath(f)) return null;
+                if (!f.exists() || !f.isFile()) return null;
+                if (f.length() > MAX_CACHE_BYTES * 2) return null;
+                ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                try (FileInputStream fis = new FileInputStream(f)) {
+                    byte[] buf = new byte[32768];
+                    int n;
+                    while ((n = fis.read(buf)) > 0) bos.write(buf, 0, n);
+                }
+                if ("t".equals(transmission)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    f.delete();
+                }
+                rawBytes = bos.toByteArray();
+            } else {
+                return null;
+            }
+
+            if (rawBytes == null || rawBytes.length == 0) return null;
+
+            Bitmap bmp;
+            if (format == 100) {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, bounds);
+                int sample = 1;
+                while (bounds.outWidth / sample > MAX_DIMENSION || bounds.outHeight / sample > MAX_DIMENSION) {
+                    sample *= 2;
+                }
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = sample;
+                opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
+            } else if (format == 32 && width > 0 && height > 0) {
+                int pixels = width * height;
+                if (rawBytes.length < pixels * 4) return null;
+                int[] argb = new int[pixels];
+                for (int i = 0; i < pixels; i++) {
+                    int off = i * 4;
+                    int r = rawBytes[off] & 0xFF;
+                    int g = rawBytes[off + 1] & 0xFF;
+                    int b = rawBytes[off + 2] & 0xFF;
+                    int a = rawBytes[off + 3] & 0xFF;
+                    argb[i] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
+                bmp = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888);
+            } else if (format == 24 && width > 0 && height > 0) {
+                int pixels = width * height;
+                if (rawBytes.length < pixels * 3) return null;
+                int[] argb = new int[pixels];
+                for (int i = 0; i < pixels; i++) {
+                    int off = i * 3;
+                    int r = rawBytes[off] & 0xFF;
+                    int g = rawBytes[off + 1] & 0xFF;
+                    int b = rawBytes[off + 2] & 0xFF;
+                    argb[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                }
+                bmp = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888);
+            } else {
+                return null;
+            }
+
+            if (bmp == null) return null;
+            if (bmp.getWidth() > MAX_DIMENSION || bmp.getHeight() > MAX_DIMENSION) {
+                float scale = Math.min(MAX_DIMENSION / (float) bmp.getWidth(), MAX_DIMENSION / (float) bmp.getHeight());
+                int nw = Math.max(1, Math.round(bmp.getWidth() * scale));
+                int nh = Math.max(1, Math.round(bmp.getHeight() * scale));
+                Bitmap scaled = Bitmap.createScaledBitmap(bmp, nw, nh, true);
+                if (scaled != bmp) bmp.recycle();
+                bmp = scaled;
+            }
+            return bmp;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private boolean isAllowedPath(File f) {
+        try {
+            String cp = f.getCanonicalPath();
+            return cp.startsWith("/data/data/")
+                || cp.startsWith("/data/user/")
+                || cp.startsWith("/sdcard/")
+                || cp.startsWith("/storage/emulated/0/");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private void putCachedBitmap(int id, Bitmap bmp) {
+        Bitmap old = mImageCache.remove(id);
+        if (old != null) mCacheBytes -= old.getAllocationByteCount();
+        mImageCache.put(id, bmp);
+        mCacheBytes += bmp.getAllocationByteCount();
+        Iterator<Map.Entry<Integer, Bitmap>> it = mImageCache.entrySet().iterator();
+        while (mCacheBytes > MAX_CACHE_BYTES && it.hasNext()) {
+            Map.Entry<Integer, Bitmap> e = it.next();
+            if (e.getKey() == id) break;
+            mCacheBytes -= e.getValue().getAllocationByteCount();
+            mIdToBitmapNum.remove(e.getKey());
+            it.remove();
+        }
+    }
+
+    private void placeBitmap(int kittyId, Bitmap bmp, Map<String, String> params) {
+        int cellW = mEmulator.getCellWidthPixels();
+        int cellH = mEmulator.getCellHeightPixels();
+        if (cellW <= 0) cellW = 11;
+        if (cellH <= 0) cellH = 21;
+
+        int cols = parseInt(params, "c", 0);
+        int rows = parseInt(params, "r", 0);
+        int noMove = parseInt(params, "C", 0);
+
+        Bitmap renderBmp = bmp;
+        if (cols > 0 || rows > 0) {
+            int targetW = cols > 0 ? cols * cellW : bmp.getWidth();
+            int targetH = rows > 0 ? rows * cellH : bmp.getHeight();
+            if (targetW > 0 && targetH > 0 && (targetW != bmp.getWidth() || targetH != bmp.getHeight())) {
+                renderBmp = Bitmap.createScaledBitmap(bmp, Math.min(targetW, MAX_DIMENSION), Math.min(targetH, MAX_DIMENSION), true);
+            }
+        }
+
+        int bitmapNum = mEmulator.getKittyScreen().addKittyBitmap(
+            renderBmp, mEmulator.getCursorCol(), mEmulator.getCursorRow(), cellW, cellH
+        );
+        if (bitmapNum >= 0) {
+            mIdToBitmapNum.put(kittyId, bitmapNum);
+            int spanRows = Math.max(1, (renderBmp.getHeight() + cellH - 1) / cellH);
+            if (noMove == 0) {
+                int newRow = Math.min(mEmulator.mRows - 1, mEmulator.getCursorRow() + spanRows);
+                mEmulator.setKittyCursorPosition(0, newRow);
+            }
+        }
+    }
+
+    private void handleDelete(Map<String, String> params) {
+        String d = params.getOrDefault("d", "a");
+        if ("a".equalsIgnoreCase(d)) {
+            mEmulator.getKittyScreen().clearTerminalBitmaps();
+            if ("A".equals(d)) {
+                mImageCache.clear();
+                mCacheBytes = 0;
+            }
+            mIdToBitmapNum.clear();
+        } else if ("i".equalsIgnoreCase(d)) {
+            int id = parseInt(params, "i", 0);
+            Integer bnum = mIdToBitmapNum.remove(id);
+            if (bnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(bnum);
+            if ("I".equals(d)) {
+                Bitmap old = mImageCache.remove(id);
+                if (old != null) mCacheBytes -= old.getAllocationByteCount();
+            }
+        } else if ("c".equalsIgnoreCase(d) || "p".equalsIgnoreCase(d)) {
+            int x = "p".equalsIgnoreCase(d) ? Math.max(0, parseInt(params, "x", 1) - 1) : mEmulator.getCursorCol();
+            int y = "p".equalsIgnoreCase(d) ? Math.max(0, parseInt(params, "y", 1) - 1) : mEmulator.getCursorRow();
+            mEmulator.getKittyScreen().removeTerminalBitmapAtCell(x, y);
+        }
+    }
+
+    private void reply(int id, int quiet, String msg) {
+        if (quiet == 2) return;
+        if (quiet == 1 && "OK".equals(msg)) return;
+        String resp = id > 0 ? ("\033_Gi=" + id + ";" + msg + "\033\\") : ("\033_G;" + msg + "\033\\");
+        mEmulator.sendKittyResponse(resp);
+    }
+
+    private static int parseInt(Map<String, String> map, String key, int def) {
+        String v = map.get(key);
+        if (v == null || v.isEmpty()) return def;
+        try { return Integer.parseInt(v); } catch (NumberFormatException e) { return def; }
+    }
+}

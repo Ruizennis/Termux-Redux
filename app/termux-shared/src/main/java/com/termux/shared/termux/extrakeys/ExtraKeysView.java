@@ -170,6 +170,8 @@ public final class ExtraKeysView extends GridLayout {
     protected int mButtonTextColor;
     /** The text color for the extra keys button when its active.
      * Defaults to {@link #DEFAULT_BUTTON_ACTIVE_TEXT_COLOR}. */
+    public static volatile int sActiveTextColorOverride = 0;
+    public static volatile boolean sActiveBgOnly = false;
     protected int mButtonActiveTextColor;
     /** The background color for the extra keys button. Defaults to {@link #DEFAULT_BUTTON_BACKGROUND_COLOR}. */
     protected int mButtonBackgroundColor;
@@ -278,9 +280,9 @@ public final class ExtraKeysView extends GridLayout {
      */
     public void setButtonColors(int buttonTextColor, int buttonActiveTextColor, int buttonBackgroundColor, int buttonActiveBackgroundColor) {
         mButtonTextColor = buttonTextColor;
-        mButtonActiveTextColor = buttonActiveTextColor;
+        mButtonActiveTextColor = (sActiveTextColorOverride != 0) ? sActiveTextColorOverride : buttonActiveTextColor;
         mButtonBackgroundColor = buttonBackgroundColor;
-        mButtonActiveBackgroundColor = buttonActiveBackgroundColor;
+        mButtonActiveBackgroundColor = buttonBackgroundColor;
     }
 
 
@@ -297,7 +299,7 @@ public final class ExtraKeysView extends GridLayout {
 
     /** Get {@link #mButtonActiveTextColor}. */
     public int getButtonActiveTextColor() {
-        return mButtonActiveTextColor;
+        return (sActiveTextColorOverride != 0) ? sActiveTextColorOverride : mButtonActiveTextColor;
     }
 
     /** Set {@link #mButtonActiveTextColor}. */
@@ -659,7 +661,7 @@ public final class ExtraKeysView extends GridLayout {
         if (state == null) return null;
         state.setIsCreated(true);
         MaterialButton button = new MaterialButton(getContext(), null, android.R.attr.buttonBarButtonStyle);
-        button.setTextColor(state.isActive ? mButtonActiveTextColor : mButtonTextColor);
+        button.setTextColor(state.isActive ? getButtonActiveTextColor() : mButtonTextColor);
         if (needUpdate) {
             state.buttons.add(button);
         }

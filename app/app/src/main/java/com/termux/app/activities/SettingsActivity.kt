@@ -42,7 +42,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun showComposeSettings() {
         showingLegacy = false
         setContent {
-            var themeMode by remember { mutableStateOf(ReduxPrefs.themeMode) }
+            var themeMode by remember { mutableStateOf(if (ReduxPrefs.useOled && ReduxPrefs.themeMode == "dark") "oled" else ReduxPrefs.themeMode) }
             var dynamicColors by remember { mutableStateOf(ReduxPrefs.useDynamicColors) }
             var accent by remember { mutableStateOf(ReduxPrefs.accentPreset) }
 
@@ -76,9 +76,12 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun openLegacyPreferences(section: String) {
         showingLegacy = true
+        delegate.localNightMode = if (isDarkMode()) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
         setContentView(R.layout.activity_settings)
         val dark = isDarkMode()
-        val bg = if (dark) Color.parseColor("#0E1216") else Color.parseColor("#F8FAFC")
+        ReduxPrefs.load(this)
+        val bg = if (dark) (if (ReduxPrefs.useOled) Color.BLACK else Color.parseColor("#0E1216")) else Color.parseColor("#F8FAFC")
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
         val fg = if (dark) Color.WHITE else Color.parseColor("#111827")
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -96,7 +99,7 @@ class SettingsActivity : AppCompatActivity() {
         supportFragmentManager
             .beginTransaction()
             .replace(R.id.settings, TermuxPreferencesFragment())
-            .commit()
+            .commitNow()
     }
 
     override fun finish() {
