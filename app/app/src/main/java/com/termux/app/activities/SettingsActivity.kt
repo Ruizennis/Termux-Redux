@@ -81,7 +81,6 @@ class SettingsActivity : AppCompatActivity() {
         ReduxPrefs.load(this)
         val bg = if (dark) (if (ReduxPrefs.useOled) Color.BLACK else Color.parseColor("#0E1216")) else Color.parseColor("#F8FAFC")
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
-        findViewById<android.view.View>(R.id.settings)?.setBackgroundColor(bg)
         val fg = if (dark) Color.WHITE else Color.parseColor("#111827")
         window.statusBarColor = bg
         window.navigationBarColor = bg
@@ -99,7 +98,7 @@ class SettingsActivity : AppCompatActivity() {
         supportFragmentManager
             .beginTransaction()
             .replace(R.id.settings, TermuxPreferencesFragment())
-            .commit()
+            .commitNow()
     }
 
     override fun finish() {

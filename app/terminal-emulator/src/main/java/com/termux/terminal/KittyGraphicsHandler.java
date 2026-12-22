@@ -23,7 +23,6 @@ public final class KittyGraphicsHandler {
     private static final long MAX_CACHE_BYTES = 48L * 1024L * 1024L;
     private static final int MAX_DIMENSION = 4096;
 
-    public static volatile boolean sEnabled = true;
 
     private final TerminalEmulator mEmulator;
     private final ByteArrayOutputStream mApcBuf = new ByteArrayOutputStream();
@@ -49,7 +48,6 @@ public final class KittyGraphicsHandler {
 
     /** Returns true if this APC byte was consumed by Kitty Graphics. */
     boolean acceptByte(int b) {
-        if (!sEnabled) return false;
         if (!mDecided) {
             mDecided = true;
             if (b == 'G') {
@@ -70,7 +68,7 @@ public final class KittyGraphicsHandler {
         boolean wasKitty = mInKitty;
         mInKitty = false;
         mDecided = false;
-        if (!wasKitty || !sEnabled) {
+        if (!wasKitty) {
             mApcBuf.reset();
             return;
         }

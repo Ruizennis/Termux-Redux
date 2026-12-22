@@ -214,6 +214,27 @@ fun ReduxMirrorCard() {
                     val ok = runCatching {
                         sourcesFile.parentFile?.mkdirs()
                         sourcesFile.writeText("deb $chosen stable main\n")
+                        runCatching {
+                            val termuxEtc = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "etc/termux")
+                            val mirrorsDir = File(termuxEtc, "mirrors")
+                            val chosenLink = File(termuxEtc, "chosen_mirrors")
+                            val host = chosen.removePrefix("https://").removePrefix("http://").substringBefore("/")
+                            var match: File? = null
+                            if (mirrorsDir.exists()) {
+                                mirrorsDir.walkTopDown().forEach { f ->
+                                    if (match == null && f.isFile && runCatching { f.readText().contains(host) }.getOrDefault(false)) {
+                                        match = f
+                                    }
+                                }
+                            }
+                            val target = match ?: File(mirrorsDir, "default")
+                            if (target.exists()) {
+                                if (chosenLink.exists() || runCatching { android.system.Os.lstat(chosenLink.absolutePath) }.isSuccess) {
+                                    chosenLink.delete()
+                                }
+                                android.system.Os.symlink(target.absolutePath, chosenLink.absolutePath)
+                            }
+                        }
                         val apt = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin/apt-get")
                         if (!apt.exists()) return@runCatching true
                         val pb = ProcessBuilder(apt.absolutePath, "update", "-y").redirectErrorStream(true)

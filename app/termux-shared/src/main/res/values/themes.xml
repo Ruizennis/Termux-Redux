@@ -38,6 +38,7 @@
         -->
         <item name="alertDialogTheme">@style/ThemeOverlay.BaseDialog.DayNight</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.BaseDialog.DayNight</item>
+        <item name="android:windowBackground">@android:color/black</item>
     </style>
 
     <!-- BaseActivity Light NoActionBar theme. -->
