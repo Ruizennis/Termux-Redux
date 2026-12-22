@@ -2,6 +2,8 @@
 
 ## Termux Revisited.
 
+[[https://img.shields.io/github/downloads/Ruizennis/Termux-Redux/total?style=flat-square&label=downloads]](https://github.com/Ruizennis/Termux-Redux/releases) [[https://img.shields.io/github/v/release/Ruizennis/Termux-Redux?style=flat-square&label=latest]](https://github.com/Ruizennis/Termux-Redux/releases/latest) [https://img.shields.io/badge/arch-arm64--v8a%20only-2ea043?style=flat-square]
+
 > **Development notice:** Redux is still in active development and is almost entirely vibe coded. Things can break, change shape, or get rewritten between builds. Back up anything you care about before switching to it.
 
 Redux is an Android terminal emulator and Linux environment fork based on [Termux](https://github.com/termux/termux-app). It keeps compatibility with upstream Termux packages and scripts, while replacing older UI and removing the need for extra companion apps for basic Android integration.
@@ -72,7 +74,9 @@ All commands support `-h` and `--help` with exit code `0` without hanging on std
 
 Common `termux-*` wrapper aliases (including `termux-open`, `termux-open-url`, `termux-share`, `termux-clipboard-get`, `termux-clipboard-set`, `termux-toast`, `termux-vibrate`, `termux-dialog`, and `termux-notification`) are also installed so existing scripts keep working.
 
-## Setup and package restore  Bootstrap is always allowed to finish first before any Redux hooks, bridge binaries, or setup screens run. Once `$PREFIX/bin/login` exists, the setup flow can:
+## Setup and package restore
+
+Bootstrap is always allowed to finish first before any Redux hooks, bridge binaries, or setup screens run. Once `$PREFIX/bin/login` exists, the setup flow can:
 
 ### Package restore (`apt` / `pkg`)
 
@@ -106,7 +110,9 @@ Settings are split into two sections styled after Chrome Material 3 layout:
 
 ## Installation
 
-Download the latest `arm64-v8a` APK from the [Releases](https://github.com/Ruizennis/Termux-Redux/releases) page and install it directly.
+Download the latest **`arm64-v8a`** APK from the [Releases](https://github.com/Ruizennis/Termux-Redux/releases) page and install it directly.
+
+**Note:** Official releases only contain **`arm64-v8a`** builds (no `armeabi-v7a`, `x86`, or `x86_64` APKs).
 
 Because Redux uses its own package ID (`com.reduxD` or `com.reduxT`), it will not overwrite stock Termux (`com.termux`) or replace its data directory.
 
