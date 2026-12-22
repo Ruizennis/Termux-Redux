@@ -76,6 +76,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun openLegacyPreferences(section: String) {
         showingLegacy = true
+        delegate.localNightMode = if (isDarkMode()) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
         setContentView(R.layout.activity_settings)
         val dark = isDarkMode()
         ReduxPrefs.load(this)
