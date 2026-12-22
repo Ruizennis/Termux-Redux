@@ -2,7 +2,7 @@
 
 ## Termux Revisited.
 
-[[https://img.shields.io/github/downloads/Ruizennis/Termux-Redux/total?style=flat-square&label=downloads]](https://github.com/Ruizennis/Termux-Redux/releases) [[https://img.shields.io/github/v/release/Ruizennis/Termux-Redux?style=flat-square&label=latest]](https://github.com/Ruizennis/Termux-Redux/releases/latest) [https://img.shields.io/badge/arch-arm64--v8a%20only-2ea043?style=flat-square]
+[![Downloads](https://img.shields.io/github/downloads/Ruizennis/Termux-Redux/total?style=flat-square&label=downloads)](https://github.com/Ruizennis/Termux-Redux/releases) [![Latest release](https://img.shields.io/github/v/release/Ruizennis/Termux-Redux?style=flat-square&label=latest)](https://github.com/Ruizennis/Termux-Redux/releases/latest) ![Arch](https://img.shields.io/badge/arch-arm64--v8a%20only-2ea043?style=flat-square)
 
 > **Development notice:** Redux is still in active development and is almost entirely vibe coded. Things can break, change shape, or get rewritten between builds. Back up anything you care about before switching to it.
 
