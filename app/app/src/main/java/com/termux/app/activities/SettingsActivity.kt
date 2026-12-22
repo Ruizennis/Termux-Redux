@@ -42,7 +42,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun showComposeSettings() {
         showingLegacy = false
         setContent {
-            var themeMode by remember { mutableStateOf(ReduxPrefs.themeMode) }
+            var themeMode by remember { mutableStateOf(if (ReduxPrefs.useOled && ReduxPrefs.themeMode == "dark") "oled" else ReduxPrefs.themeMode) }
             var dynamicColors by remember { mutableStateOf(ReduxPrefs.useDynamicColors) }
             var accent by remember { mutableStateOf(ReduxPrefs.accentPreset) }
 
@@ -78,7 +78,10 @@ class SettingsActivity : AppCompatActivity() {
         showingLegacy = true
         setContentView(R.layout.activity_settings)
         val dark = isDarkMode()
-        val bg = if (dark) Color.parseColor("#0E1216") else Color.parseColor("#F8FAFC")
+        ReduxPrefs.load(this)
+        val bg = if (dark) (if (ReduxPrefs.useOled) Color.BLACK else Color.parseColor("#0E1216")) else Color.parseColor("#F8FAFC")
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(bg))
+        findViewById<android.view.View>(R.id.settings)?.setBackgroundColor(bg)
         val fg = if (dark) Color.WHITE else Color.parseColor("#111827")
         window.statusBarColor = bg
         window.navigationBarColor = bg

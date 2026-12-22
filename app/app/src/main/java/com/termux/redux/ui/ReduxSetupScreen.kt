@@ -50,10 +50,10 @@ import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 private const val EXPORT_CMD_HOME =
-    """apt-mark showmanual 2>/dev/null | sort > ~/pkg-list.txt && (command -v pip >/dev/null && pip freeze > ~/pip-list.txt 2>/dev/null || true) && (cd /data/data/com.termux/files && find home usr/etc/apt usr/etc/termux \( -path home/.cache -o -path home/.gradle -o -path home/.npm -o -path home/termux-redux-backup.tar.gz \) -prune -o ! -type s ! -type p -print0) | tar -C /data/data/com.termux/files --no-recursion --null -T - --checkpoint=200 --checkpoint-action=echo="Archived %u blocks..." -czf ~/termux-redux-backup.tar.gz && ls -lh ~/termux-redux-backup.tar.gz"""
+    """apt-mark showmanual 2>/dev/null | sort > ~/pkg-list.txt && (command -v pip >/dev/null && pip freeze > ~/pip-list.txt 2>/dev/null || true) && (cd $(dirname "$PREFIX") && find home usr/etc/apt usr/etc/termux \( -path home/.cache -o -path home/.gradle -o -path home/.npm -o -path home/termux-redux-backup.tar.gz \) -prune -o ! -type s ! -type p -print0) | tar -C $(dirname "$PREFIX") --no-recursion --null -T - --checkpoint=200 --checkpoint-action=echo="Archived %u blocks..." -czf ~/termux-redux-backup.tar.gz && ls -lh ~/termux-redux-backup.tar.gz"""
 
 private const val EXPORT_CMD_FULL =
-    "(command -v pip >/dev/null && pip freeze > ~/pip-list.txt 2>/dev/null || true) && tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C /data/data/com.termux/files home usr/bin usr/etc usr/local"
+    "(command -v pip >/dev/null && pip freeze > ~/pip-list.txt 2>/dev/null || true) && tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C $(dirname "$PREFIX") home usr/bin usr/etc usr/local"
 
 private val OledBlack = Color(0xFF000000)
 private val OledCard = Color(0xFF0B0B0C)

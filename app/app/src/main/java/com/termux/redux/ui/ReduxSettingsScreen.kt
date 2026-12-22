@@ -60,6 +60,7 @@ fun ReduxSettingsScreen(
 
     var themeMode by remember { mutableStateOf(if (ReduxPrefs.themeMode == "oled") "dark" else ReduxPrefs.themeMode) }
     var useOled by remember { mutableStateOf(ReduxPrefs.useOled || ReduxPrefs.themeMode == "oled") }
+    var kittyGraphics by remember { mutableStateOf(ReduxPrefs.kittyGraphics) }
     var useDynamicColors by remember { mutableStateOf(ReduxPrefs.useDynamicColors) }
     var accentPreset by remember { mutableStateOf(ReduxPrefs.accentPreset) }
 
@@ -174,7 +175,7 @@ fun ReduxSettingsScreen(
                     Text("Advanced", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ChromeSettingsRow(Icons.Rounded.SystemUpdate, "Updates & GitHub", "Repo, PAT, release checks", isFirst = true) { page = "updates" }
-                        ChromeSettingsRow(Icons.Rounded.Backup, "Backup & Setup", "Setup wizard & import") { page = "backup" }
+                        ChromeSettingsRow(Icons.Rounded.Backup, "Backup & Setup", "Create backup, import & setup wizard") { page = "backup" }
                         ChromeSettingsRow(Icons.Rounded.Tune, "Termux preferences", "Extra keys, keyboard, debugging") { onOpenLegacySection("termux") }
                         ChromeSettingsRow(Icons.Rounded.Info, "About & Credits", "Termux Redux & upstream Termux", isLast = true) { page = "about" }
                     }
@@ -215,7 +216,7 @@ fun ReduxSettingsScreen(
                         useOled = it
                         ReduxPrefs.save(context) { putBoolean("use_oled", it) }
                         ReduxPrefs.load(context)
-                        (context as? android.app.Activity)?.recreate()
+                        onThemeChanged(if (it && themeMode == "dark") "oled" else themeMode, useDynamicColors, accentPreset)
                     },
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -337,6 +338,18 @@ fun ReduxSettingsScreen(
                 }
                 "terminal" -> {
             ReduxCard(title = "Terminal Styling") {
+                SwitchRow(
+                    icon = Icons.Rounded.Image,
+                    title = "Kitty Graphics",
+                    subtitle = "High-res image previews in superfile, yazi & chafa",
+                    checked = kittyGraphics,
+                    onCheckedChange = {
+                        kittyGraphics = it
+                        com.termux.terminal.KittyGraphicsHandler.sEnabled = it
+                        ReduxPrefs.save(context) { putBoolean("kitty_graphics", it) }
+                    },
+                )
+
                 ActionRow(
                     icon = Icons.Rounded.ColorLens,
                     title = "Color scheme",
@@ -504,7 +517,10 @@ fun ReduxSettingsScreen(
 
                 }
                 "backup" -> {
-            ReduxCard(title = "Setup & Backup") {
+            ReduxCard(title = "Create Backup") {
+                ReduxBackupCard()
+            }
+            ReduxCard(title = "Setup & Restore") {
                 ActionRow(
                     icon = Icons.Rounded.PhonelinkSetup,
                     title = "Import from another Termux",

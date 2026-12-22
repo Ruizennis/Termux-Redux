@@ -278,9 +278,10 @@ public final class ExtraKeysView extends GridLayout {
      */
     public void setButtonColors(int buttonTextColor, int buttonActiveTextColor, int buttonBackgroundColor, int buttonActiveBackgroundColor) {
         mButtonTextColor = buttonTextColor;
-        mButtonActiveTextColor = buttonActiveTextColor;
+        mButtonActiveTextColor = 0xFF000000;
         mButtonBackgroundColor = buttonBackgroundColor;
-        mButtonActiveBackgroundColor = buttonActiveBackgroundColor;
+        mButtonActiveBackgroundColor = 0xFFFFFFFF;
+        mButtonActiveTextColor = 0xFF000000;
     }
 
 

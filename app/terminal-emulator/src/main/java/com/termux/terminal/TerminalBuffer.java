@@ -577,6 +577,40 @@ public final class TerminalBuffer {
         return bitmapNum >= TERMINAL_BITMAP__NUM_START ? mTerminalBitmaps.get(bitmapNum): null;
     }
 
+    public synchronized int addKittyBitmap(Bitmap bitmap, int x, int y, int cellW, int cellH) {
+        int bitmapNum = getFreeTerminalBitmapNum();
+        if (bitmapNum < TERMINAL_BITMAP__NUM_START) return -1;
+        TerminalBitmap tb = TerminalBitmap.buildFromBitmap(this, bitmapNum, bitmap, x, y, cellW, cellH);
+        if (tb == null || tb.getBitmap() == null) return -1;
+        mTerminalBitmaps.put(bitmapNum, tb);
+        doTerminalBitmapsGC(30000);
+        return bitmapNum;
+    }
+
+    public synchronized void removeTerminalBitmapByNum(int bitmapNum) {
+        mTerminalBitmaps.remove(bitmapNum);
+        for (int row = 0; row < mScreenRows; row++) {
+            TerminalRow line = mLines[externalToInternalRow(row)];
+            if (line == null || !line.mHasTerminalBitmap) continue;
+            for (int col = 0; col < mColumns; col++) {
+                long st = line.getStyle(col);
+                if (TextStyle.isTerminalBitmap(st) && TextStyle.getTerminalBitmapNum(st) == bitmapNum) {
+                    line.setChar(col, ' ', TextStyle.NORMAL);
+                }
+            }
+        }
+    }
+
+    public synchronized void removeTerminalBitmapAtCell(int col, int row) {
+        if (row < 0 || row >= mScreenRows || col < 0 || col >= mColumns) return;
+        TerminalRow line = mLines[externalToInternalRow(row)];
+        if (line == null || !line.mHasTerminalBitmap) return;
+        long st = line.getStyle(col);
+        if (TextStyle.isTerminalBitmap(st)) {
+            removeTerminalBitmapByNum(TextStyle.getTerminalBitmapNum(st));
+        }
+    }
+
     public synchronized void clearTerminalBitmaps() {
         mTerminalBitmaps.clear();
     }
