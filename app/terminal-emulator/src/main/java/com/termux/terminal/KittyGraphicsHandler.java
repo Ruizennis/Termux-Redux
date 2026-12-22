@@ -320,7 +320,7 @@ public final class KittyGraphicsHandler {
             }
         }
 
-        int bitmapNum = mEmulator.mScreen.addKittyBitmap(
+        int bitmapNum = mEmulator.getKittyScreen().addKittyBitmap(
             renderBmp, mEmulator.getCursorCol(), mEmulator.getCursorRow(), cellW, cellH
         );
         if (bitmapNum >= 0) {
@@ -328,7 +328,7 @@ public final class KittyGraphicsHandler {
             int spanRows = Math.max(1, (renderBmp.getHeight() + cellH - 1) / cellH);
             if (noMove == 0) {
                 int newRow = Math.min(mEmulator.mRows - 1, mEmulator.getCursorRow() + spanRows);
-                mEmulator.setCursorPosition(0, newRow);
+                mEmulator.setKittyCursorPosition(0, newRow);
             }
         }
     }
@@ -336,7 +336,7 @@ public final class KittyGraphicsHandler {
     private void handleDelete(Map<String, String> params) {
         String d = params.getOrDefault("d", "a");
         if ("a".equalsIgnoreCase(d)) {
-            mEmulator.mScreen.clearTerminalBitmaps();
+            mEmulator.getKittyScreen().clearTerminalBitmaps();
             if ("A".equals(d)) {
                 mImageCache.clear();
                 mCacheBytes = 0;
@@ -345,7 +345,7 @@ public final class KittyGraphicsHandler {
         } else if ("i".equalsIgnoreCase(d)) {
             int id = parseInt(params, "i", 0);
             Integer bnum = mIdToBitmapNum.remove(id);
-            if (bnum != null) mEmulator.mScreen.removeTerminalBitmapByNum(bnum);
+            if (bnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(bnum);
             if ("I".equals(d)) {
                 Bitmap old = mImageCache.remove(id);
                 if (old != null) mCacheBytes -= old.getAllocationByteCount();
@@ -353,7 +353,7 @@ public final class KittyGraphicsHandler {
         } else if ("c".equalsIgnoreCase(d) || "p".equalsIgnoreCase(d)) {
             int x = "p".equalsIgnoreCase(d) ? Math.max(0, parseInt(params, "x", 1) - 1) : mEmulator.getCursorCol();
             int y = "p".equalsIgnoreCase(d) ? Math.max(0, parseInt(params, "y", 1) - 1) : mEmulator.getCursorRow();
-            mEmulator.mScreen.removeTerminalBitmapAtCell(x, y);
+            mEmulator.getKittyScreen().removeTerminalBitmapAtCell(x, y);
         }
     }
 

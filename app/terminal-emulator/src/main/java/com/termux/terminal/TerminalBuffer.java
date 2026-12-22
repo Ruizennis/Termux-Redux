@@ -580,7 +580,7 @@ public final class TerminalBuffer {
     public synchronized int addKittyBitmap(Bitmap bitmap, int x, int y, int cellW, int cellH) {
         int bitmapNum = getFreeTerminalBitmapNum();
         if (bitmapNum < TERMINAL_BITMAP__NUM_START) return -1;
-        TerminalBitmap tb = TerminalBitmap.buildFromBitmap(this, bitmapNum, bitmap, x, y, cellW, cellH);
+        TerminalBitmap tb; try { tb = TerminalBitmap.buildOrThrow(this, bitmapNum, bitmap, x, y, cellW, cellH); } catch (Throwable t) { return -1; }
         if (tb == null || tb.getBitmap() == null) return -1;
         mTerminalBitmaps.put(bitmapNum, tb);
         doTerminalBitmapsGC(30000);

@@ -2651,10 +2651,9 @@ public final class TerminalEmulator {
      */
     private void doApc() { mKittyGraphics.finish(); }
 
-    int getCellWidthPixels() { return mCellWidthPixels; }
-    int getCellHeightPixels() { return mCellHeightPixels; }
+    TerminalBuffer getKittyScreen() { return mScreen; }
     void sendKittyResponse(String resp) { mSession.write(resp); }
-    void setCursorPosition(int col, int row) { mCursorCol = Math.max(0, Math.min(mColumns - 1, col)); mCursorRow = Math.max(0, Math.min(mRows - 1, row)); }
+    void setKittyCursorPosition(int col, int row) { mCursorCol = Math.max(0, Math.min(mColumns - 1, col)); mCursorRow = Math.max(0, Math.min(mRows - 1, row)); }
 
 
 
