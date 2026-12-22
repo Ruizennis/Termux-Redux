@@ -64,6 +64,7 @@ fun ReduxSettingsScreen(
     var accentPreset by remember { mutableStateOf(ReduxPrefs.accentPreset) }
     var extraKeyUseMonet by remember { mutableStateOf(ReduxPrefs.extraKeyUseMonet) }
     var extraKeyActiveColor by remember { mutableStateOf(ReduxPrefs.extraKeyActiveColor) }
+    var extraKeyBgOnly by remember { mutableStateOf(ReduxPrefs.extraKeyBgOnly) }
 
     var bgWallpaperMode by remember { mutableStateOf(ReduxPrefs.bgWallpaperMode) }
     var bgImagePath by remember { mutableStateOf(ReduxPrefs.bgImagePath) }
@@ -390,6 +391,17 @@ fun ReduxSettingsScreen(
             }
 
             ReduxCard(title = "Active Extra-Key Color") {
+                SwitchRow(
+                    icon = Icons.Rounded.Highlight,
+                    title = "Background pill only",
+                    subtitle = "Tint active key pill instead of changing text color",
+                    checked = extraKeyBgOnly,
+                    onCheckedChange = {
+                        extraKeyBgOnly = it
+                        ReduxPrefs.save(context) { putBoolean("extra_key_bg_only", it) }
+                        ReduxPrefs.load(context)
+                    },
+                )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     SwitchRow(
                         icon = Icons.Rounded.Palette,

@@ -13,6 +13,7 @@ object ReduxPrefs {
     var useOled: Boolean = false
     var extraKeyUseMonet: Boolean = true
     var extraKeyActiveColor: Int = 0xFF22D3EE.toInt()
+    var extraKeyBgOnly: Boolean = true
     var highlightLinks: Boolean = true
     var linkColorHex: String = "#64B5F6"
     var disableAllLogs: Boolean = false
@@ -43,6 +44,16 @@ object ReduxPrefs {
         val p = prefs(context)
         themeMode = p.getString("theme_mode", "system") ?: "system"
         useOled = p.getBoolean("use_oled", false)
+        extraKeyUseMonet = p.getBoolean("extra_key_use_monet", true)
+        extraKeyActiveColor = p.getInt("extra_key_active_color", 0xFF22D3EE.toInt())
+        extraKeyBgOnly = p.getBoolean("extra_key_bg_only", true)
+        com.termux.shared.termux.extrakeys.ExtraKeysView.sActiveBgOnly = extraKeyBgOnly
+        com.termux.shared.termux.extrakeys.ExtraKeysView.sActiveTextColorOverride =
+            if (extraKeyUseMonet && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                context.getColor(android.R.color.system_accent1_400)
+            } else {
+                extraKeyActiveColor
+            }
         highlightLinks = p.getBoolean("highlight_links", true)
         linkColorHex = p.getString("link_color_hex", "#64B5F6") ?: "#64B5F6"
         disableAllLogs = p.getBoolean("disable_all_logs", false)
