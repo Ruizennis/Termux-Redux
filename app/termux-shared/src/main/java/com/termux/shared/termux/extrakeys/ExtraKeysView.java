@@ -171,7 +171,7 @@ public final class ExtraKeysView extends GridLayout {
     /** The text color for the extra keys button when its active.
      * Defaults to {@link #DEFAULT_BUTTON_ACTIVE_TEXT_COLOR}. */
     public static volatile int sActiveTextColorOverride = 0;
-    public static volatile boolean sActiveBgOnly = true;
+    public static volatile boolean sActiveBgOnly = false;
     protected int mButtonActiveTextColor;
     /** The background color for the extra keys button. Defaults to {@link #DEFAULT_BUTTON_BACKGROUND_COLOR}. */
     protected int mButtonBackgroundColor;
