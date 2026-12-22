@@ -175,7 +175,7 @@ private suspend fun exportTarGz(
                     when {
                         line.startsWith("Package: ") -> curPkg = line.removePrefix("Package: ").trim()
                         line.startsWith("Status: ") -> installed = line.contains("install ok installed")
-                        line.isBlank() ->
+                        line.isBlank() -> {
                             if (installed && !curPkg.isNullOrEmpty()) pkgs.add(curPkg!!)
                             curPkg = null
                             installed = false
@@ -252,13 +252,13 @@ private suspend fun writeTreeToTar(
     val mode = lst.st_mode and 0x1FF
 
     when {
-        isLink ->
+        isLink -> {
             val target = runCatching { Os.readlink(entry.absolutePath) }.getOrNull() ?: return count
             writeTarHeader(tar, rel, 0L, mode, '2', target)
             count++
             onTick(count, rel)
         }
-        isDir ->
+        isDir -> {
             writeTarHeader(tar, if (rel.endsWith("/")) rel else "$rel/", 0L, mode, '5', "")
             val kids = entry.listFiles() ?: return count
             for (k in kids) {
@@ -266,7 +266,7 @@ private suspend fun writeTreeToTar(
                 count = writeTreeToTar(tar, filesRoot, k, buf, count, onTick)
             }
         }
-        isReg ->
+        isReg -> {
             val size = entry.length()
             writeTarHeader(tar, rel, size, mode, '0', "")
             FileInputStream(entry).use { fis ->
