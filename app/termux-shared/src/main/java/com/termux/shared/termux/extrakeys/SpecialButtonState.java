@@ -39,10 +39,17 @@ public class SpecialButtonState {
     public void setIsActive(boolean value) {
         isActive = value;
         int activeColor = mExtraKeysView.getButtonActiveTextColor();
-        int tintBg = (activeColor & 0x00FFFFFF) | 0x33000000;
+        int normalText = mExtraKeysView.getButtonTextColor();
+        int tintBg = (activeColor & 0x00FFFFFF) | 0x44000000;
+        boolean bgOnly = ExtraKeysView.sActiveBgOnly;
         for (MaterialButton button : buttons) {
-            button.setTextColor(android.content.res.ColorStateList.valueOf(value ? activeColor : mExtraKeysView.getButtonTextColor()));
-            button.setBackgroundColor(value ? tintBg : mExtraKeysView.getButtonBackgroundColor());
+            if (value) {
+                button.setTextColor(android.content.res.ColorStateList.valueOf(bgOnly ? normalText : activeColor));
+                button.setBackgroundColor(bgOnly ? tintBg : mExtraKeysView.getButtonBackgroundColor());
+            } else {
+                button.setTextColor(android.content.res.ColorStateList.valueOf(normalText));
+                button.setBackgroundColor(mExtraKeysView.getButtonBackgroundColor());
+            }
             button.invalidate();
         }
     }
