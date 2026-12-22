@@ -338,7 +338,6 @@ fun ReduxSettingsScreen(
                 }
             }
 
-            ReduxLogsCard()
 
             // --- Background Card (terminal only) ---
 
@@ -497,6 +496,7 @@ fun ReduxSettingsScreen(
 
                 }
                 "terminal" -> {
+            ReduxLogsCard()
 
             // --- Clipboard & OSC52 Card ---
 

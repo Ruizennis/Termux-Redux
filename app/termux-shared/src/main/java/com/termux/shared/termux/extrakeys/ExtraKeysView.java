@@ -660,7 +660,7 @@ public final class ExtraKeysView extends GridLayout {
         if (state == null) return null;
         state.setIsCreated(true);
         MaterialButton button = new MaterialButton(getContext(), null, android.R.attr.buttonBarButtonStyle);
-        button.setTextColor(state.isActive ? mButtonActiveTextColor : mButtonTextColor);
+        button.setTextColor(state.isActive ? getButtonActiveTextColor() : mButtonTextColor);
         if (needUpdate) {
             state.buttons.add(button);
         }
