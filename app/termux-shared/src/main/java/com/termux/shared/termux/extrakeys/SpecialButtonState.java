@@ -38,8 +38,12 @@ public class SpecialButtonState {
     /** Set {@link #isActive}. */
     public void setIsActive(boolean value) {
         isActive = value;
+        int activeColor = mExtraKeysView.getButtonActiveTextColor();
+        int tintBg = (activeColor & 0x00FFFFFF) | 0x33000000;
         for (MaterialButton button : buttons) {
-            button.setTextColor(value ? mExtraKeysView.getButtonActiveTextColor() : mExtraKeysView.getButtonTextColor());
+            button.setTextColor(android.content.res.ColorStateList.valueOf(value ? activeColor : mExtraKeysView.getButtonTextColor()));
+            button.setBackgroundColor(value ? tintBg : mExtraKeysView.getButtonBackgroundColor());
+            button.invalidate();
         }
     }
 
