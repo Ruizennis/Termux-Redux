@@ -62,6 +62,8 @@ fun ReduxSettingsScreen(
     var useOled by remember { mutableStateOf(ReduxPrefs.useOled || ReduxPrefs.themeMode == "oled") }
     var useDynamicColors by remember { mutableStateOf(ReduxPrefs.useDynamicColors) }
     var accentPreset by remember { mutableStateOf(ReduxPrefs.accentPreset) }
+    var extraKeyUseMonet by remember { mutableStateOf(ReduxPrefs.extraKeyUseMonet) }
+    var extraKeyActiveColor by remember { mutableStateOf(ReduxPrefs.extraKeyActiveColor) }
 
     var bgWallpaperMode by remember { mutableStateOf(ReduxPrefs.bgWallpaperMode) }
     var bgImagePath by remember { mutableStateOf(ReduxPrefs.bgImagePath) }
@@ -167,9 +169,9 @@ fun ReduxSettingsScreen(
                 "home" -> {
                     Text("Basics", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, accent color, OLED", isFirst = true) { page = "appearance" }
+                        ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, background, active key color", isFirst = true) { page = "appearance" }
                         ChromeSettingsRow(Icons.Rounded.Speed, "Mirrors", "Repository & speed test") { page = "mirrors" }
-                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font, background", isLast = true) { page = "terminal" }
+                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling & font", isLast = true) { page = "terminal" }
                     }
                     Text("Advanced", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -289,53 +291,6 @@ fun ReduxSettingsScreen(
 
             // --- Styling Card (merged Termux:Styling) ---
 
-            ReduxCard(title = "Clickable Links") {
-                var hl by remember { mutableStateOf(ReduxPrefs.highlightLinks) }
-                var selectedHex by remember { mutableStateOf(ReduxPrefs.linkColorHex) }
-                val presets = listOf(
-                    "Light Blue" to "#64B5F6",
-                    "Cyan" to "#4DD0E1",
-                    "Mint" to "#81C784",
-                    "Lavender" to "#B39DDB",
-                    "Amber" to "#FFD54F",
-                )
-                SwitchRow(
-                    icon = Icons.Rounded.Palette,
-                    title = "Underline clickable URLs",
-                    subtitle = "Double-tap any http:// or https:// link to open it",
-                    checked = hl,
-                    onCheckedChange = {
-                        hl = it
-                        ReduxPrefs.save(context) { putBoolean("highlight_links", it) }
-                        com.termux.redux.ReduxLinks.applyPrefs(context)
-                    },
-                )
-                if (hl) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    ) {
-                        presets.forEach { (label, hex) ->
-                            FilterChip(
-                                selected = selectedHex.equals(hex, ignoreCase = true),
-                                onClick = {
-                                    selectedHex = hex
-                                    ReduxPrefs.save(context) { putString("link_color_hex", hex) }
-                                    com.termux.redux.ReduxLinks.applyPrefs(context)
-                                },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
-                }
-            }
-                }
-                "mirrors" -> {
-            ReduxMirrorCard()
-
-
-                }
-                "terminal" -> {
             ReduxCard(title = "Terminal Styling") {
 
                 ActionRow(
@@ -434,6 +389,114 @@ fun ReduxSettingsScreen(
                     }
                 }
             }
+
+            ReduxCard(title = "Active Extra-Key Color") {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SwitchRow(
+                        icon = Icons.Rounded.Palette,
+                        title = "Use Material You",
+                        subtitle = "Match active Ctrl/Alt/Shift text to wallpaper accent",
+                        checked = extraKeyUseMonet,
+                        onCheckedChange = {
+                            extraKeyUseMonet = it
+                            ReduxPrefs.save(context) { putBoolean("extra_key_use_monet", it) }
+                            ReduxPrefs.load(context)
+                        },
+                    )
+                }
+                val ekColors = listOf(
+                    0xFF22D3EE.toInt(),
+                    0xFF60A5FA.toInt(),
+                    0xFF4ADE80.toInt(),
+                    0xFFFBBF24.toInt(),
+                    0xFFFB7185.toInt(),
+                    0xFFA78BFA.toInt(),
+                    0xFFF87171.toInt(),
+                    0xFFFFFFFF.toInt(),
+                )
+                Text(
+                    "Highlight color",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    ekColors.forEach { argb ->
+                        val selected = !extraKeyUseMonet && extraKeyActiveColor == argb
+                        Surface(
+                            onClick = {
+                                extraKeyUseMonet = false
+                                extraKeyActiveColor = argb
+                                ReduxPrefs.save(context) {
+                                    putBoolean("extra_key_use_monet", false)
+                                    putInt("extra_key_active_color", argb)
+                                }
+                                ReduxPrefs.load(context)
+                            },
+                            shape = androidx.compose.foundation.shape.CircleShape,
+                            color = Color(argb),
+                            border = androidx.compose.foundation.BorderStroke(
+                                width = if (selected) 3.dp else 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.25f),
+                            ),
+                            modifier = Modifier.size(30.dp),
+                        ) {}
+                    }
+                }
+            }
+
+            ReduxCard(title = "Clickable Links") {
+                var hl by remember { mutableStateOf(ReduxPrefs.highlightLinks) }
+                var selectedHex by remember { mutableStateOf(ReduxPrefs.linkColorHex) }
+                val presets = listOf(
+                    "Light Blue" to "#64B5F6",
+                    "Cyan" to "#4DD0E1",
+                    "Mint" to "#81C784",
+                    "Lavender" to "#B39DDB",
+                    "Amber" to "#FFD54F",
+                )
+                SwitchRow(
+                    icon = Icons.Rounded.Palette,
+                    title = "Underline clickable URLs",
+                    subtitle = "Double-tap any http:// or https:// link to open it",
+                    checked = hl,
+                    onCheckedChange = {
+                        hl = it
+                        ReduxPrefs.save(context) { putBoolean("highlight_links", it) }
+                        com.termux.redux.ReduxLinks.applyPrefs(context)
+                    },
+                )
+                if (hl) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    ) {
+                        presets.forEach { (label, hex) ->
+                            FilterChip(
+                                selected = selectedHex.equals(hex, ignoreCase = true),
+                                onClick = {
+                                    selectedHex = hex
+                                    ReduxPrefs.save(context) { putString("link_color_hex", hex) }
+                                    com.termux.redux.ReduxLinks.applyPrefs(context)
+                                },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+                }
+                "mirrors" -> {
+            ReduxMirrorCard()
+
+
+                }
+                "terminal" -> {
 
             // --- Clipboard & OSC52 Card ---
 

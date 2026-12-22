@@ -11,6 +11,8 @@ object ReduxPrefs {
 
     var themeMode: String = "system"
     var useOled: Boolean = false
+    var extraKeyUseMonet: Boolean = true
+    var extraKeyActiveColor: Int = 0xFF22D3EE.toInt()
     var highlightLinks: Boolean = true
     var linkColorHex: String = "#64B5F6"
     var disableAllLogs: Boolean = false

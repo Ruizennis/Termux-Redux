@@ -170,6 +170,7 @@ public final class ExtraKeysView extends GridLayout {
     protected int mButtonTextColor;
     /** The text color for the extra keys button when its active.
      * Defaults to {@link #DEFAULT_BUTTON_ACTIVE_TEXT_COLOR}. */
+    public static volatile int sActiveTextColorOverride = 0;
     protected int mButtonActiveTextColor;
     /** The background color for the extra keys button. Defaults to {@link #DEFAULT_BUTTON_BACKGROUND_COLOR}. */
     protected int mButtonBackgroundColor;
@@ -278,10 +279,9 @@ public final class ExtraKeysView extends GridLayout {
      */
     public void setButtonColors(int buttonTextColor, int buttonActiveTextColor, int buttonBackgroundColor, int buttonActiveBackgroundColor) {
         mButtonTextColor = buttonTextColor;
-        mButtonActiveTextColor = 0xFF000000;
+        mButtonActiveTextColor = (sActiveTextColorOverride != 0) ? sActiveTextColorOverride : buttonActiveTextColor;
         mButtonBackgroundColor = buttonBackgroundColor;
-        mButtonActiveBackgroundColor = 0xFFFFFFFF;
-        mButtonActiveTextColor = 0xFF000000;
+        mButtonActiveBackgroundColor = buttonBackgroundColor;
     }
 
 
@@ -298,7 +298,7 @@ public final class ExtraKeysView extends GridLayout {
 
     /** Get {@link #mButtonActiveTextColor}. */
     public int getButtonActiveTextColor() {
-        return mButtonActiveTextColor;
+        return (sActiveTextColorOverride != 0) ? sActiveTextColorOverride : mButtonActiveTextColor;
     }
 
     /** Set {@link #mButtonActiveTextColor}. */
