@@ -337,6 +337,35 @@ fun ReduxSettingsScreen(
                 }
                 "terminal" -> {
             ReduxCard(title = "Terminal Styling") {
+
+                ActionRow(
+                    icon = Icons.Rounded.ColorLens,
+                    title = "Color scheme",
+                    subtitle = "Search and preview built-in themes",
+                    onClick = { showColorDialog = true },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        listOf(File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/colors.properties"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".config/termux/colors.properties"), File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "colors.properties")).forEach { if (it.exists()) it.delete() }
+                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                        Toast.makeText(context, "Color scheme reset to default", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset colors")
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ActionRow(
+                    icon = Icons.Rounded.FontDownload,
+                    title = "Terminal font",
+                    subtitle = "Choose from bundled fonts",
+                    onClick = { showFontDialog = true },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")) },
+                        shape = RoundedCornerShape(50),
                     ) {
                         Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
