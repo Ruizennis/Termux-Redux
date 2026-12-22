@@ -2617,7 +2617,7 @@ public final class TerminalEmulator {
                 continueSequence(ESC_APC__ESC);
                 break;
             default:
-                if (mKittyGraphics.acceptByte(b)) return;
+                if (mKittyGraphics.acceptByte(b)) { continueSequence(ESC_APC); return; }
                 if (!collectTerminalControlArgs(b)) return;
         }
     }
