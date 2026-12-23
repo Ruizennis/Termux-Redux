@@ -7,6 +7,7 @@ import android.util.Base64;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -74,7 +75,7 @@ public final class KittyGraphicsHandler {
             mApcBuf.reset();
             return;
         }
-        String raw = new String(mApcBuf.toByteArray(), StandardCharsets.US_ASCII);
+        byte[] raw = mApcBuf.toByteArray();
         mApcBuf.reset();
         handleCommand(raw);
     }
@@ -88,10 +89,16 @@ public final class KittyGraphicsHandler {
         mChunkPayload.reset();
     }
 
-    private void handleCommand(String raw) {
-        int semi = raw.indexOf(';');
-        String header = semi >= 0 ? raw.substring(0, semi) : raw;
-        String payloadStr = semi >= 0 ? raw.substring(semi + 1) : "";
+    private void handleCommand(byte[] raw) {
+        int semi = -1;
+        for (int i = 0; i < raw.length; i++) {
+            if (raw[i] == ';') { semi = i; break; }
+        }
+        String header = semi >= 0
+            ? new String(raw, 0, semi, StandardCharsets.US_ASCII)
+            : new String(raw, StandardCharsets.US_ASCII);
+        int pOff = semi >= 0 ? semi + 1 : raw.length;
+        int pLen = raw.length - pOff;
 
         Map<String, String> params = new HashMap<>();
         if (!header.isEmpty()) {
@@ -106,11 +113,8 @@ public final class KittyGraphicsHandler {
 
         int more = parseInt(params, "m", 0);
         if (mChunkActive) {
-            if (!payloadStr.isEmpty()) {
-                byte[] chunkBytes = payloadStr.getBytes(StandardCharsets.US_ASCII);
-                if (mChunkPayload.size() + chunkBytes.length <= MAX_CACHE_BYTES * 2) {
-                    mChunkPayload.write(chunkBytes, 0, chunkBytes.length);
-                }
+            if (pLen > 0 && mChunkPayload.size() + pLen <= MAX_CACHE_BYTES * 2) {
+                mChunkPayload.write(raw, pOff, pLen);
             }
             if (more == 1) return;
             Map<String, String> merged = new HashMap<>(mChunkParams);
@@ -128,14 +132,14 @@ public final class KittyGraphicsHandler {
             mChunkParams.clear();
             mChunkParams.putAll(params);
             mChunkPayload.reset();
-            if (!payloadStr.isEmpty()) {
-                byte[] chunkBytes = payloadStr.getBytes(StandardCharsets.US_ASCII);
-                mChunkPayload.write(chunkBytes, 0, chunkBytes.length);
+            if (pLen > 0) {
+                mChunkPayload.write(raw, pOff, pLen);
             }
             return;
         }
 
-        execute(params, payloadStr.getBytes(StandardCharsets.US_ASCII));
+        byte[] payload = pLen > 0 ? java.util.Arrays.copyOfRange(raw, pOff, raw.length) : new byte[0];
+        execute(params, payload);
     }
 
     private void execute(Map<String, String> params, byte[] payloadAscii) {
@@ -231,18 +235,10 @@ public final class KittyGraphicsHandler {
                 opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
                 bmp = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.length, opts);
             } else if (format == 32 && width > 0 && height > 0) {
-                int pixels = width * height;
-                if (rawBytes.length < pixels * 4) return null;
-                int[] argb = new int[pixels];
-                for (int i = 0; i < pixels; i++) {
-                    int off = i * 4;
-                    int r = rawBytes[off] & 0xFF;
-                    int g = rawBytes[off + 1] & 0xFF;
-                    int b = rawBytes[off + 2] & 0xFF;
-                    int a = rawBytes[off + 3] & 0xFF;
-                    argb[i] = (a << 24) | (r << 16) | (g << 8) | b;
-                }
-                bmp = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888);
+                int need = width * height * 4;
+                if (rawBytes.length < need) return null;
+                bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                bmp.copyPixelsFromBuffer(ByteBuffer.wrap(rawBytes, 0, need));
             } else if (format == 24 && width > 0 && height > 0) {
                 int pixels = width * height;
                 if (rawBytes.length < pixels * 3) return null;
