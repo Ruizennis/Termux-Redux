@@ -40,6 +40,8 @@ public final class KittyGraphicsHandler {
         new LinkedHashMap<>(16, 0.75f, true);
     // Maps Kitty image id -> active TerminalBuffer bitmapNum
     private final Map<Integer, Integer> mIdToBitmapNum = new HashMap<>();
+    private final Map<Integer, int[]> mVirtualOrigins = new HashMap<>();
+    private boolean mLastWasPlaceholder = false;
     private int mNextAutoId = 1;
 
     KittyGraphicsHandler(TerminalEmulator emulator) {
@@ -308,6 +310,7 @@ public final class KittyGraphicsHandler {
         int cols = parseInt(params, "c", 0);
         int rows = parseInt(params, "r", 0);
         int noMove = parseInt(params, "C", 0);
+        int virtualPlacement = parseInt(params, "U", 0);
 
         Bitmap renderBmp = bmp;
         if (cols > 0 || rows > 0) {
@@ -318,6 +321,14 @@ public final class KittyGraphicsHandler {
             }
         }
 
+        if (virtualPlacement == 1) {
+            int bnum = mEmulator.getKittyScreen().addKittyBitmapOnly(renderBmp, cellW, cellH);
+            if (bnum >= 0) {
+                mIdToBitmapNum.put(kittyId, bnum);
+                mVirtualOrigins.remove(kittyId);
+            }
+            return;
+        }
         int bitmapNum = mEmulator.getKittyScreen().addKittyBitmap(
             renderBmp, mEmulator.getCursorCol(), mEmulator.getCursorRow(), cellW, cellH
         );
@@ -340,9 +351,11 @@ public final class KittyGraphicsHandler {
                 mCacheBytes = 0;
             }
             mIdToBitmapNum.clear();
+            mVirtualOrigins.clear();
         } else if ("i".equalsIgnoreCase(d)) {
             int id = parseInt(params, "i", 0);
             Integer bnum = mIdToBitmapNum.remove(id);
+            mVirtualOrigins.remove(id);
             if (bnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(bnum);
             if ("I".equals(d)) {
                 Bitmap old = mImageCache.remove(id);
@@ -360,6 +373,33 @@ public final class KittyGraphicsHandler {
         if (quiet == 1 && "OK".equals(msg)) return;
         String resp = id > 0 ? ("\033_Gi=" + id + ";" + msg + "\033\\") : ("\033_G;" + msg + "\033\\");
         mEmulator.sendKittyResponse(resp);
+    }
+
+    /** Returns true if codePoint was consumed as a Kitty Unicode placeholder (U+10EEEE) or its diacritic. */
+    boolean handlePlaceholder(int codePoint, int foreColor, int col, int row) {
+        if (codePoint == 0x10EEEE) {
+            int id = foreColor & 0x00FFFFFF;
+            Integer bnum = mIdToBitmapNum.get(id);
+            if (bnum == null) {
+                mLastWasPlaceholder = false;
+                return true; // swallow tofu box even if image not yet cached
+            }
+            int[] origin = mVirtualOrigins.get(id);
+            if (origin == null || col < origin[0] || row < origin[1]) {
+                origin = new int[] { col, row };
+                mVirtualOrigins.put(id, origin);
+            }
+            int bx = col - origin[0];
+            int by = row - origin[1];
+            mEmulator.getKittyScreen().setKittyPlaceholderCell(col, row, bnum, bx, by);
+            mLastWasPlaceholder = true;
+            return true;
+        }
+        if (mLastWasPlaceholder && (codePoint >= 0x0300 && codePoint <= 0x1FFF)) {
+            return true; // swallow Kitty row/col combining diacritic
+        }
+        mLastWasPlaceholder = false;
+        return false;
     }
 
     private static int parseInt(Map<String, String> map, String key, int def) {
