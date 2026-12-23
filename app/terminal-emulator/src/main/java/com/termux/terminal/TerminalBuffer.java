@@ -581,7 +581,7 @@ public final class TerminalBuffer {
         int bitmapNum = getFreeTerminalBitmapNum();
         if (bitmapNum < TERMINAL_BITMAP__NUM_START) return -1;
         TerminalBitmap tb;
-        try { tb = TerminalBitmap.buildOrThrow(this, bitmapNum, bitmap, 0, 0, cellW, cellH); } catch (Throwable t) { return -1; }
+        tb = new TerminalBitmap(getClient(), bitmapNum, bitmap, cellW, cellH, 0, null);
         if (tb == null || tb.getBitmap() == null) return -1;
         mTerminalBitmaps.put(bitmapNum, tb);
         doTerminalBitmapsGC(30000);
@@ -633,6 +633,16 @@ public final class TerminalBuffer {
 
     public synchronized void clearTerminalBitmaps() {
         mTerminalBitmaps.clear();
+        for (int row = 0; row < mScreenRows; row++) {
+            TerminalRow line = mLines[externalToInternalRow(row)];
+            if (line == null || !line.mHasTerminalBitmap) continue;
+            for (int col = 0; col < mColumns; col++) {
+                if (TextStyle.isTerminalBitmap(line.getStyle(col))) {
+                    line.setChar(col, ' ', TextStyle.NORMAL);
+                }
+            }
+            line.mHasTerminalBitmap = false;
+        }
     }
 
     public synchronized Bitmap getSixelBitmap(long style) {

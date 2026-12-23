@@ -381,8 +381,8 @@ public final class KittyGraphicsHandler {
             int id = foreColor & 0x00FFFFFF;
             Integer bnum = mIdToBitmapNum.get(id);
             if (bnum == null) {
-                mLastWasPlaceholder = false;
-                return true; // swallow tofu box even if image not yet cached
+                mLastWasPlaceholder = true;
+                return true; // swallow placeholder + trailing diacritics even if not cached
             }
             int[] origin = mVirtualOrigins.get(id);
             if (origin == null || col < origin[0] || row < origin[1]) {
@@ -395,11 +395,20 @@ public final class KittyGraphicsHandler {
             mLastWasPlaceholder = true;
             return true;
         }
-        if (mLastWasPlaceholder && (codePoint >= 0x0300 && codePoint <= 0x1FFF)) {
+        if (mLastWasPlaceholder && isKittyDiacritic(codePoint)) {
             return true; // swallow Kitty row/col combining diacritic
         }
         mLastWasPlaceholder = false;
         return false;
+    }
+
+
+    private static boolean isKittyDiacritic(int cp) {
+        int t = Character.getType(cp);
+        return t == Character.NON_SPACING_MARK || t == Character.COMBINING_SPACING_MARK
+            || (cp >= 0x0300 && cp <= 0x036F)
+            || (cp >= 0x20D0 && cp <= 0x20FF)
+            || (cp >= 0xFE20 && cp <= 0xFE2F);
     }
 
     private static int parseInt(Map<String, String> map, String key, int def) {
