@@ -583,8 +583,8 @@ public final class TerminalBuffer {
         TerminalBitmap tb;
         tb = new TerminalBitmap(getClient(), bitmapNum, bitmap, cellW, cellH, 0, null);
         if (tb == null || tb.getBitmap() == null) return -1;
-        mTerminalBitmaps.put(bitmapNum, tb);
         doTerminalBitmapsGC(30000);
+        mTerminalBitmaps.put(bitmapNum, tb);
         return bitmapNum;
     }
 
@@ -603,7 +603,6 @@ public final class TerminalBuffer {
         TerminalBitmap tb; try { tb = TerminalBitmap.buildOrThrow(this, bitmapNum, bitmap, x, y, cellW, cellH); } catch (Throwable t) { return -1; }
         if (tb == null || tb.getBitmap() == null) return -1;
         mTerminalBitmaps.put(bitmapNum, tb);
-        doTerminalBitmapsGC(30000);
         return bitmapNum;
     }
 
