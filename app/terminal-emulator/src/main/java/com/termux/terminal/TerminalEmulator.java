@@ -693,8 +693,15 @@ public final class TerminalEmulator {
      * @param length the number of bytes in the array to process
      */
     public void append(byte[] buffer, int length) {
-        for (int i = 0; i < length; i++)
+        for (int i = 0; i < length; i++) {
+            if (mEscapeState == ESC_APC && mUtf8ToFollow == 0 && mKittyGraphics.isActive()) {
+                int start = i;
+                while (i < length && buffer[i] != 27) i++;
+                if (i > start) mKittyGraphics.acceptBytes(buffer, start, i - start);
+                if (i >= length) break;
+            }
             processByte(buffer[i]);
+        }
     }
 
     private void processByte(byte byteToProcess) {

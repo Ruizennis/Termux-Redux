@@ -26,14 +26,14 @@ public final class KittyGraphicsHandler {
 
 
     private final TerminalEmulator mEmulator;
-    private final ByteArrayOutputStream mApcBuf = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream mApcBuf = new ByteArrayOutputStream(8192);
     private boolean mInKitty = false;
     private boolean mDecided = false;
 
     // Chunked transfer state
     private boolean mChunkActive = false;
     private final Map<String, String> mChunkParams = new HashMap<>();
-    private final ByteArrayOutputStream mChunkPayload = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream mChunkPayload = new ByteArrayOutputStream(65536);
 
     // 48 MB LRU image cache keyed by Kitty image id
     private long mCacheBytes = 0;
@@ -65,6 +65,20 @@ public final class KittyGraphicsHandler {
             mApcBuf.write(b & 0xFF);
         }
         return true;
+    }
+
+    /** Fast-path check: true once ESC_G has been seen for the active APC sequence. */
+    boolean isActive() {
+        return mDecided && mInKitty;
+    }
+
+    /** Bulk-append raw APC payload bytes without per-byte parsing or lock overhead. */
+    void acceptBytes(byte[] src, int off, int len) {
+        if (!mInKitty || len <= 0) return;
+        int avail = (int) (MAX_CACHE_BYTES - mApcBuf.size());
+        if (avail > 0) {
+            mApcBuf.write(src, off, Math.min(len, avail));
+        }
     }
 
     void finish() {
