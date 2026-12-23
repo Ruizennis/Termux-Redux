@@ -577,6 +577,26 @@ public final class TerminalBuffer {
         return bitmapNum >= TERMINAL_BITMAP__NUM_START ? mTerminalBitmaps.get(bitmapNum): null;
     }
 
+        public synchronized int addKittyBitmapOnly(Bitmap bitmap, int cellW, int cellH) {
+        int bitmapNum = getFreeTerminalBitmapNum();
+        if (bitmapNum < TERMINAL_BITMAP__NUM_START) return -1;
+        TerminalBitmap tb;
+        try { tb = TerminalBitmap.buildOrThrow(this, bitmapNum, bitmap, 0, 0, cellW, cellH); } catch (Throwable t) { return -1; }
+        if (tb == null || tb.getBitmap() == null) return -1;
+        mTerminalBitmaps.put(bitmapNum, tb);
+        doTerminalBitmapsGC(30000);
+        return bitmapNum;
+    }
+
+    public synchronized void setKittyPlaceholderCell(int col, int row, int bitmapNum, int bx, int by) {
+        if (row < 0 || row >= mScreenRows || col < 0 || col >= mColumns) return;
+        TerminalRow line = mLines[externalToInternalRow(row)];
+        if (line == null) return;
+        long style = TextStyle.encodeTerminalBitmap(bitmapNum, bx, by);
+        line.setChar(col, ' ', style);
+        line.mHasTerminalBitmap = true;
+    }
+
     public synchronized int addKittyBitmap(Bitmap bitmap, int x, int y, int cellW, int cellH) {
         int bitmapNum = getFreeTerminalBitmapNum();
         if (bitmapNum < TERMINAL_BITMAP__NUM_START) return -1;

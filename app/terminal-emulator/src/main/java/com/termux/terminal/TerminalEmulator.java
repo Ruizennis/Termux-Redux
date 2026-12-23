@@ -3328,6 +3328,10 @@ public final class TerminalEmulator {
      * @param codePoint The code point of the character to display
      */
     private void emitCodePoint(int codePoint) {
+        if (mKittyGraphics.handlePlaceholder(codePoint, mForeColor, mCursorCol, mCursorRow)) {
+            if (codePoint == 0x10EEEE) mCursorCol = Math.min(mColumns - 1, mCursorCol + 1);
+            return;
+        }
         mLastEmittedCodePoint = codePoint;
         if (mUseLineDrawingUsesG0 ? mUseLineDrawingG0 : mUseLineDrawingG1) {
             // http://www.vt100.net/docs/vt102-ug/table5-15.html.
