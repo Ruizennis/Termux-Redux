@@ -30,15 +30,18 @@ Redux is an Android terminal emulator and Linux environment fork based on [Termu
 
 ## Differences from Termux
 
-Stock Termux is solid, but a few daily friction points add up on newer versions of Android. Redux focuses on fixing those without changing how the shell itself works:
+Stock Termux is an amazing tool but has many issues and infrequent updates, Redux focuses on fixing those without changing how the shell itself works:
 
-- **No companion API app required** for everyday actions. Opening files/APKs, sharing, clipboard access, toasts, vibration, dialogs, and notifications all run through a built-in native bridge over a same-UID abstract Unix socket. No localhost web server and no background daemon.
+- **No companion API app required** for everyday actions. Opening files/APKs, sharing, clipboard access, toasts, vibration, dialogs, and notifications all run through a built-in native bridge over a same-UID abstract Unix socket.
 - **Regular Termux packages still work.** A small compiled C hook (`libredux_deb_hook.so`) rewrites `/data/data/com.termux` paths inside `.deb` archives on the fly, so standard repositories install cleanly under a different package ID.
 - **Modern Settings UI.** Legacy preference screens are replaced with Material 3 segmented cards, dynamic colors, OLED mode, a Monochrome theme preset, and Android swipe-back navigation inside sub-pages.
 - **Built-in Mirror Manager.** Switch mirrors by region, ping latency in parallel, add or remove custom mirrors, and apply/update without dropping into a curses menu.
 - **First-run restore flow.** Imports `pkg` and `pip` lists in the background with tap-to-resume notifications, non-interactive conffile handling, retry/skip for unavailable local `pip` packages, and cleanup of list files afterward.
-- **Day-to-day polish.** Double-tapping a URL opens it on the first double-tap. Running `exit` or pressing `Ctrl+D` on the last session closes cleanly and removes the task from Recents (`finishAndRemoveTask`). Predictive Back is enabled in the manifest. Drawer buttons use clean text-only styling, and dialog buttons use white text instead of bright red.
-- **Centralized logs.** Redux writes its logs to `~/.redux/logs/` for quick inspection in Settings.
+- **Day-to-day polish.** Double-tapping a URL opens it in your browser. Running `exit` or pressing `Ctrl+D` on the last session closes cleanly and removes the task from recent apps. Predictive Back is enabled in the manifest. Drawer buttons use clean text-only styling, and dialog buttons use white text instead of bright red.
+- **Centralized logs. (OPT IN)** Redux writes its logs to `~/.redux/logs/` for quick inspection in Settings when debugging.
+
+> [!NOTE] Fonts
+> **On-demand fonts:** Because Termux:Styling capabilities are bundled in by default, extra `.ttf` fonts are downloaded on demand and cached in `~/.termux/fonts/` to keep the APK around **~34 MB**. All color schemes and the default Termux font are always available offline.
 
 ## Side-by-side variants
 
@@ -92,16 +95,17 @@ Bootstrap is always allowed to finish first before any Redux hooks, bridge binar
 
 - Runs in a background singleton
 - Tap-to-resume notification
-- Deletes `~/pkg-list.txt` and `~/pip-list.txt` when done
+- Deletes `~/.redux/tmp/pkg-list.txt` and `~/.redux/tmp/pip-list.txt` when done
 
 ## Settings and theming
 
 Settings are split into two sections styled after Chrome Material 3 layout:
 
 - **Basics**
-  - **Appearance** — theme mode (System, Light, Dark), dynamic colors, accent presets (including Monochrome), OLED mode, and clickable link highlighting
+  - **Appearance** — theme mode (System, Light, Dark), dynamic colors, accent presets (including Monochrome), OLED mode, launcher icon, wallpaper/background controls, active extra-key color, and clickable link highlighting
   - **Mirrors** — region filters (`All`, `Default`, `North America`, `Europe`, `Asia`, `Oceania`, `Custom`), latency pings, custom URLs, and apply/update
-  - **Terminal** — styling, fonts, and background options
+  - **Terminal** — color schemes, on-demand font picker, custom font upload, and logs
+
 - **Advanced**
   - **Updates & GitHub** — repository info, PAT configuration, and release checks
   - **Backup & Setup** — setup wizard and package import
@@ -122,9 +126,6 @@ To update later, install a newer APK signed with the same key over the existing 
 
 CI builds `arm64-v8a` release APKs via `.github/workflows/redux-single-apk.yml`:
 
-- Pushes to `main` and `test` build a branch-labeled artifact kept for 3 days (`retention-days: 3`, `overwrite: true`).
-- Pushing a version tag (`v*`) skips Actions artifact storage and publishes a GitHub Release with the APK attached and auto-generated release notes.
-
 To build locally with Gradle, set `REDUX_PKG` and `REDUX_APP_NAME` in `app/gradle.properties` and run:
 
 ```sh
@@ -137,7 +138,6 @@ Note that `scripts/patch_bootstrap.py` is required during `:app:patchBootstrap`.
 
 - **Missing packages or failed restores:** check the logs in Settings or directly inside `~/.redux/logs/`.
 - **APK install fails from CLI:** make sure you are on a build that includes the `redux_open/` `FileProvider` cache root in `app/app/src/main/res/xml/redux_file_paths.xml`.
-- **Links or terminal gestures:** double-tapping a URL opens it directly; single taps keep normal terminal behavior.
 - **Reporting issues:** open an issue on [GitHub](https://github.com/Ruizennis/Termux-Redux/issues) with the Android version, app variant (`Redux` or `Redux Test`), and the relevant log output.
 
 ## Credits and license
