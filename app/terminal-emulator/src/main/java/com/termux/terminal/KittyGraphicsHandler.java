@@ -44,8 +44,46 @@ public final class KittyGraphicsHandler {
         new LinkedHashMap<>(16, 0.75f, true);
     // Maps Kitty image id -> active TerminalBuffer bitmapNum
     private final Map<Integer, Integer> mIdToBitmapNum = new HashMap<>();
+    private final Map<Long, Integer> mPlacementToBitmapNum = new HashMap<>();
+    private final Map<Long, Integer> mPlacementZ = new HashMap<>();
+    private static long pKey(int id, int pid) { return (((long) id) << 32) | (pid & 0xFFFFFFFFL); }
     private final Map<Integer, int[]> mVirtualOrigins = new HashMap<>();
     private boolean mLastWasPlaceholder = false;
+    private int mPhId = 0, mPhCol = 0, mPhRow = 0, mPhIdx = 0, mPhRowVal = 0, mPhColVal = 0;
+    private boolean mPhHasRow = false, mPhHasCol = false;
+    private static final int[] KITTY_DIACRITICS = {
+        0x0305, 0x030D, 0x030E, 0x0310, 0x0312, 0x033D, 0x033E, 0x033F, 0x0346, 0x034A, 0x034B, 0x034C,
+        0x0350, 0x0351, 0x0352, 0x0357, 0x035B, 0x0363, 0x0364, 0x0365, 0x0366, 0x0367, 0x0368, 0x0369,
+        0x036A, 0x036B, 0x036C, 0x036D, 0x036E, 0x036F, 0x0483, 0x0484, 0x0485, 0x0486, 0x0487, 0x0592,
+        0x0593, 0x0594, 0x0595, 0x0597, 0x0598, 0x0599, 0x059C, 0x059D, 0x059E, 0x059F, 0x05A0, 0x05A1,
+        0x05A8, 0x05A9, 0x05AB, 0x05AC, 0x05AF, 0x05C4, 0x0610, 0x0611, 0x0612, 0x0613, 0x0614, 0x0615,
+        0x0616, 0x0617, 0x0657, 0x0658, 0x0659, 0x065A, 0x065B, 0x065D, 0x065E, 0x06D6, 0x06D7, 0x06D8,
+        0x06D9, 0x06DA, 0x06DB, 0x06DC, 0x06DF, 0x06E0, 0x06E1, 0x06E2, 0x06E4, 0x06E7, 0x06E8, 0x06EB,
+        0x06EC, 0x0730, 0x0732, 0x0733, 0x0735, 0x0736, 0x073A, 0x073D, 0x073F, 0x0740, 0x0741, 0x0743,
+        0x0745, 0x0747, 0x0749, 0x074A, 0x07EB, 0x07EC, 0x07ED, 0x07EE, 0x07EF, 0x07F0, 0x07F1, 0x07F3,
+        0x0816, 0x0817, 0x0818, 0x0819, 0x081B, 0x081C, 0x081D, 0x081E, 0x081F, 0x0820, 0x0821, 0x0822,
+        0x0823, 0x0825, 0x0826, 0x0827, 0x0829, 0x082A, 0x082B, 0x082C, 0x082D, 0x0951, 0x0953, 0x0954,
+        0x0F82, 0x0F83, 0x0F86, 0x0F87, 0x135D, 0x135E, 0x135F, 0x17DD, 0x193A, 0x1A17, 0x1A75, 0x1A76,
+        0x1A77, 0x1A78, 0x1A79, 0x1A7A, 0x1A7B, 0x1A7C, 0x1B6B, 0x1B6D, 0x1B6E, 0x1B6F, 0x1B70, 0x1B71,
+        0x1B72, 0x1B73, 0x1CD0, 0x1CD1, 0x1CD2, 0x1CDA, 0x1CDB, 0x1CE0, 0x1DC0, 0x1DC1, 0x1DC3, 0x1DC4,
+        0x1DC5, 0x1DC6, 0x1DC7, 0x1DC8, 0x1DC9, 0x1DCB, 0x1DCC, 0x1DD1, 0x1DD2, 0x1DD3, 0x1DD4, 0x1DD5,
+        0x1DD6, 0x1DD7, 0x1DD8, 0x1DD9, 0x1DDA, 0x1DDB, 0x1DDC, 0x1DDD, 0x1DDE, 0x1DDF, 0x1DE0, 0x1DE1,
+        0x1DE2, 0x1DE3, 0x1DE4, 0x1DE5, 0x1DE6, 0x1DFE, 0x20D0, 0x20D1, 0x20D4, 0x20D5, 0x20D6, 0x20D7,
+        0x20DB, 0x20DC, 0x20E1, 0x20E7, 0x20E9, 0x20F0, 0x2CEF, 0x2CF0, 0x2CF1, 0x2DE0, 0x2DE1, 0x2DE2,
+        0x2DE3, 0x2DE4, 0x2DE5, 0x2DE6, 0x2DE7, 0x2DE8, 0x2DE9, 0x2DEA, 0x2DEB, 0x2DEC, 0x2DED, 0x2DEE,
+        0x2DEF, 0x2DF0, 0x2DF1, 0x2DF2, 0x2DF3, 0x2DF4, 0x2DF5, 0x2DF6, 0x2DF7, 0x2DF8, 0x2DF9, 0x2DFA,
+        0x2DFB, 0x2DFC, 0x2DFD, 0x2DFE, 0x2DFF, 0xA66F, 0xA67C, 0xA67D, 0xA6F0, 0xA6F1, 0xA8E0, 0xA8E1,
+        0xA8E2, 0xA8E3, 0xA8E4, 0xA8E5, 0xA8E6, 0xA8E7, 0xA8E8, 0xA8E9, 0xA8EA, 0xA8EB, 0xA8EC, 0xA8ED,
+        0xA8EE, 0xA8EF, 0xA8F0, 0xA8F1, 0xAAB0, 0xAAB2, 0xAAB3, 0xAAB7, 0xAAB8, 0xAABE, 0xAABF, 0xAAC1,
+        0xFE20, 0xFE21, 0xFE22, 0xFE23, 0xFE24, 0xFE25, 0xFE26, 0x10A0F, 0x10A38, 0x1D185, 0x1D186, 0x1D187,
+        0x1D188, 0x1D189, 0x1D1AA, 0x1D1AB, 0x1D1AC, 0x1D1AD, 0x1D242, 0x1D243, 0x1D244
+    };
+    private static final Map<Integer, Integer> DIACRITIC_INDEX = new HashMap<>(KITTY_DIACRITICS.length * 2);
+    static {
+        for (int i = 0; i < KITTY_DIACRITICS.length; i++) {
+            DIACRITIC_INDEX.put(KITTY_DIACRITICS[i], i);
+        }
+    }
     private int mNextAutoId = 1;
 
     KittyGraphicsHandler(TerminalEmulator emulator) {
@@ -421,8 +459,26 @@ public final class KittyGraphicsHandler {
         int rows = parseInt(params, "r", 0);
         int noMove = parseInt(params, "C", 0);
         int virtualPlacement = parseInt(params, "U", 0);
+        int pid = parseInt(params, "p", 0);
+        int zIndex = parseInt(params, "z", 0);
+        int offX = Math.max(0, Math.min(cellW - 1, parseInt(params, "X", 0)));
+        int offY = Math.max(0, Math.min(cellH - 1, parseInt(params, "Y", 0)));
 
         Bitmap renderBmp = bmp;
+        int sx = Math.max(0, parseInt(params, "x", 0));
+        int sy = Math.max(0, parseInt(params, "y", 0));
+        int sw = parseInt(params, "w", 0);
+        int sh = parseInt(params, "h", 0);
+        if (sx > 0 || sy > 0 || sw > 0 || sh > 0) {
+            int bw = bmp.getWidth(), bh = bmp.getHeight();
+            if (sx < bw && sy < bh) {
+                int cw = sw > 0 ? Math.min(sw, bw - sx) : (bw - sx);
+                int ch = sh > 0 ? Math.min(sh, bh - sy) : (bh - sy);
+                if (cw > 0 && ch > 0 && (sx > 0 || sy > 0 || cw < bw || ch < bh)) {
+                    renderBmp = Bitmap.createBitmap(bmp, sx, sy, cw, ch);
+                }
+            }
+        }
         if (cols > 0 || rows > 0) {
             int targetW = cols > 0 ? cols * cellW : bmp.getWidth();
             int targetH = rows > 0 ? rows * cellH : bmp.getHeight();
@@ -430,11 +486,22 @@ public final class KittyGraphicsHandler {
                 renderBmp = Bitmap.createScaledBitmap(bmp, Math.min(targetW, MAX_DIMENSION), Math.min(targetH, MAX_DIMENSION), true);
             }
         }
+        if (offX > 0 || offY > 0) {
+            int nw = Math.min(MAX_DIMENSION, renderBmp.getWidth() + offX);
+            int nh = Math.min(MAX_DIMENSION, renderBmp.getHeight() + offY);
+            Bitmap padded = Bitmap.createBitmap(nw, nh, Bitmap.Config.ARGB_8888);
+            new android.graphics.Canvas(padded).drawBitmap(renderBmp, offX, offY, null);
+            if (renderBmp != bmp) renderBmp.recycle();
+            renderBmp = padded;
+        }
 
         if (virtualPlacement == 1) {
             int bnum = mEmulator.getKittyScreen().addKittyBitmapOnly(renderBmp, cellW, cellH);
             if (bnum >= 0) {
+                long pk = pKey(kittyId, pid);
                 mIdToBitmapNum.put(kittyId, bnum);
+                mPlacementToBitmapNum.put(pk, bnum);
+                mPlacementZ.put(pk, zIndex);
                 mVirtualOrigins.remove(kittyId);
             }
             return renderBmp;
@@ -443,7 +510,10 @@ public final class KittyGraphicsHandler {
             renderBmp, mEmulator.getCursorCol(), mEmulator.getCursorRow(), cellW, cellH
         );
         if (bitmapNum >= 0) {
+            long pk = pKey(kittyId, pid);
             mIdToBitmapNum.put(kittyId, bitmapNum);
+            mPlacementToBitmapNum.put(pk, bitmapNum);
+            mPlacementZ.put(pk, zIndex);
             int spanRows = Math.max(1, (renderBmp.getHeight() + cellH - 1) / cellH);
             if (noMove == 0) {
                 int newRow = Math.min(mEmulator.mRows - 1, mEmulator.getCursorRow() + spanRows);
@@ -462,20 +532,75 @@ public final class KittyGraphicsHandler {
                 mCacheBytes = 0;
             }
             mIdToBitmapNum.clear();
+            mPlacementToBitmapNum.clear();
+            mPlacementZ.clear();
             mVirtualOrigins.clear();
         } else if ("i".equalsIgnoreCase(d)) {
             int id = parseInt(params, "i", 0);
-            Integer bnum = mIdToBitmapNum.remove(id);
-            mVirtualOrigins.remove(id);
-            if (bnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(bnum);
+            int pid = parseInt(params, "p", 0);
+            if (pid > 0) {
+                long pk = pKey(id, pid);
+                Integer bnum = mPlacementToBitmapNum.remove(pk);
+                mPlacementZ.remove(pk);
+                if (bnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(bnum);
+            } else {
+                Integer bnum = mIdToBitmapNum.remove(id);
+                mVirtualOrigins.remove(id);
+                if (bnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(bnum);
+                java.util.ArrayList<Long> drop = new java.util.ArrayList<>();
+                for (long pk : mPlacementToBitmapNum.keySet()) {
+                    if ((int) (pk >>> 32) == id) drop.add(pk);
+                }
+                for (long pk : drop) {
+                    Integer pb = mPlacementToBitmapNum.remove(pk);
+                    mPlacementZ.remove(pk);
+                    if (pb != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(pb);
+                }
+            }
             if ("I".equals(d)) {
                 Bitmap old = mImageCache.remove(id);
                 if (old != null) mCacheBytes -= old.getAllocationByteCount();
+            }
+        } else if ("z".equalsIgnoreCase(d)) {
+            int targetZ = parseInt(params, "z", 0);
+            java.util.ArrayList<Long> drop = new java.util.ArrayList<>();
+            for (Map.Entry<Long, Integer> e : mPlacementZ.entrySet()) {
+                if (e.getValue() == targetZ) drop.add(e.getKey());
+            }
+            for (long pk : drop) {
+                Integer pb = mPlacementToBitmapNum.remove(pk);
+                mPlacementZ.remove(pk);
+                if (pb != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(pb);
             }
         } else if ("c".equalsIgnoreCase(d) || "p".equalsIgnoreCase(d)) {
             int x = "p".equalsIgnoreCase(d) ? Math.max(0, parseInt(params, "x", 1) - 1) : mEmulator.getCursorCol();
             int y = "p".equalsIgnoreCase(d) ? Math.max(0, parseInt(params, "y", 1) - 1) : mEmulator.getCursorRow();
             mEmulator.getKittyScreen().removeTerminalBitmapAtCell(x, y);
+        } else if ("x".equalsIgnoreCase(d)) {
+            int col = Math.max(0, parseInt(params, "x", 1) - 1);
+            mEmulator.getKittyScreen().removeTerminalBitmapsInCol(col);
+        } else if ("y".equalsIgnoreCase(d)) {
+            int row = Math.max(0, parseInt(params, "y", 1) - 1);
+            mEmulator.getKittyScreen().removeTerminalBitmapsInRow(row);
+        } else if ("r".equalsIgnoreCase(d)) {
+            int startId = parseInt(params, "x", 0);
+            int endId = parseInt(params, "y", 0);
+            boolean delData = "R".equals(d);
+            if (endId >= startId && startId > 0) {
+                java.util.ArrayList<Integer> hit = new java.util.ArrayList<>();
+                for (int id : mIdToBitmapNum.keySet()) {
+                    if (id >= startId && id <= endId) hit.add(id);
+                }
+                for (int id : hit) {
+                    Integer bnum = mIdToBitmapNum.remove(id);
+                    mVirtualOrigins.remove(id);
+                    if (bnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(bnum);
+                    if (delData) {
+                        Bitmap old = mImageCache.remove(id);
+                        if (old != null) mCacheBytes -= old.getAllocationByteCount();
+                    }
+                }
+            }
         }
     }
 
@@ -487,27 +612,41 @@ public final class KittyGraphicsHandler {
     }
 
     /** Returns true if codePoint was consumed as a Kitty Unicode placeholder (U+10EEEE) or its diacritic. */
+    private void applyPlaceholderCell(int id, int col, int row, boolean hasRow, int rVal, boolean hasCol, int cVal) {
+        Integer bnum = mIdToBitmapNum.get(id);
+        if (bnum == null) return;
+        int[] origin = mVirtualOrigins.get(id);
+        if (origin == null || col < origin[0] || row < origin[1]) {
+            origin = new int[] { col, row };
+            mVirtualOrigins.put(id, origin);
+        }
+        int bx = hasCol ? cVal : (col - origin[0]);
+        int by = hasRow ? rVal : (row - origin[1]);
+        mEmulator.getKittyScreen().setKittyPlaceholderCell(col, row, bnum, bx, by);
+    }
+
     boolean handlePlaceholder(int codePoint, int foreColor, int col, int row) {
         if (codePoint == 0x10EEEE) {
-            int id = foreColor & 0x00FFFFFF;
-            Integer bnum = mIdToBitmapNum.get(id);
-            if (bnum == null) {
-                mLastWasPlaceholder = true;
-                return true; // swallow placeholder + trailing diacritics even if not cached
-            }
-            int[] origin = mVirtualOrigins.get(id);
-            if (origin == null || col < origin[0] || row < origin[1]) {
-                origin = new int[] { col, row };
-                mVirtualOrigins.put(id, origin);
-            }
-            int bx = col - origin[0];
-            int by = row - origin[1];
-            mEmulator.getKittyScreen().setKittyPlaceholderCell(col, row, bnum, bx, by);
+            mPhId = foreColor & 0x00FFFFFF;
+            mPhCol = col;
+            mPhRow = row;
+            mPhIdx = 0;
+            mPhHasRow = false;
+            mPhHasCol = false;
             mLastWasPlaceholder = true;
+            applyPlaceholderCell(mPhId, mPhCol, mPhRow, false, 0, false, 0);
             return true;
         }
         if (mLastWasPlaceholder && isKittyDiacritic(codePoint)) {
-            return true; // swallow Kitty row/col combining diacritic
+            Integer v = DIACRITIC_INDEX.get(codePoint);
+            if (v != null) {
+                if (mPhIdx == 0) { mPhRowVal = v; mPhHasRow = true; }
+                else if (mPhIdx == 1) { mPhColVal = v; mPhHasCol = true; }
+                else if (mPhIdx == 2) { mPhId = (mPhId & 0x00FFFFFF) | (v << 24); }
+                applyPlaceholderCell(mPhId, mPhCol, mPhRow, mPhHasRow, mPhRowVal, mPhHasCol, mPhColVal);
+            }
+            mPhIdx++;
+            return true;
         }
         mLastWasPlaceholder = false;
         return false;
@@ -515,6 +654,7 @@ public final class KittyGraphicsHandler {
 
 
     private static boolean isKittyDiacritic(int cp) {
+        if (DIACRITIC_INDEX.containsKey(cp)) return true;
         int t = Character.getType(cp);
         return t == Character.NON_SPACING_MARK || t == Character.COMBINING_SPACING_MARK
             || (cp >= 0x0300 && cp <= 0x036F)

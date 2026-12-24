@@ -630,6 +630,30 @@ public final class TerminalBuffer {
         }
     }
 
+    public synchronized void removeTerminalBitmapsInCol(int col) {
+        if (col < 0 || col >= mColumns) return;
+        java.util.HashSet<Integer> ids = new java.util.HashSet<>();
+        for (int row = 0; row < mScreenRows; row++) {
+            TerminalRow line = mLines[externalToInternalRow(row)];
+            if (line == null || !line.mHasTerminalBitmap) continue;
+            long st = line.getStyle(col);
+            if (TextStyle.isTerminalBitmap(st)) ids.add(TextStyle.getTerminalBitmapNum(st));
+        }
+        for (int bnum : ids) removeTerminalBitmapByNum(bnum);
+    }
+
+    public synchronized void removeTerminalBitmapsInRow(int row) {
+        if (row < 0 || row >= mScreenRows) return;
+        TerminalRow line = mLines[externalToInternalRow(row)];
+        if (line == null || !line.mHasTerminalBitmap) return;
+        java.util.HashSet<Integer> ids = new java.util.HashSet<>();
+        for (int col = 0; col < mColumns; col++) {
+            long st = line.getStyle(col);
+            if (TextStyle.isTerminalBitmap(st)) ids.add(TextStyle.getTerminalBitmapNum(st));
+        }
+        for (int bnum : ids) removeTerminalBitmapByNum(bnum);
+    }
+
     public synchronized void clearTerminalBitmaps() {
         mTerminalBitmaps.clear();
         for (int row = 0; row < mScreenRows; row++) {
