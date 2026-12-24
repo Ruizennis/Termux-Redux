@@ -27,15 +27,27 @@ public final class KittyGraphicsHandler {
 
 
     private final TerminalEmulator mEmulator;
-    private final ByteArrayOutputStream mApcBuf = new ByteArrayOutputStream(8192);
+    private static final class FastBuf extends ByteArrayOutputStream {
+        FastBuf(int cap) { super(cap); }
+        byte[] rawBuf() { return buf; }
+        int rawLen() { return count; }
+        void ensureCapacity(int minCap) {
+            if (minCap > buf.length) {
+                buf = java.util.Arrays.copyOf(buf, minCap);
+            }
+        }
+    }
+
+    private final FastBuf mApcBuf = new FastBuf(8192);
     private boolean mInKitty = false;
     private boolean mDecided = false;
 
     // Chunked transfer state
     private boolean mChunkActive = false;
     private final Map<String, String> mChunkParams = new HashMap<>();
-    private final ByteArrayOutputStream mChunkPayload = new ByteArrayOutputStream(65536);
+    private final FastBuf mChunkPayload = new FastBuf(65536);
     private final byte[] mB64Rem = new byte[4];
+    private final byte[] mB64Out3 = new byte[3];
     private int mB64RemLen = 0;
 
     // 48 MB LRU image cache keyed by Kitty image id
@@ -130,9 +142,8 @@ public final class KittyGraphicsHandler {
             mApcBuf.reset();
             return;
         }
-        byte[] raw = mApcBuf.toByteArray();
+        handleCommand(mApcBuf.rawBuf(), mApcBuf.rawLen());
         mApcBuf.reset();
-        handleCommand(raw);
     }
 
     void reset() {
@@ -145,17 +156,34 @@ public final class KittyGraphicsHandler {
         mB64RemLen = 0;
     }
 
-    private void handleCommand(byte[] raw) {
+    private static int scanMoreFlag(byte[] raw, int hLen) {
+        for (int i = 0; i + 2 < hLen; i++) {
+            if (raw[i] == 'm' && raw[i + 1] == '=' && (i == 0 || raw[i - 1] == ',' || raw[i - 1] == ' ')) {
+                return raw[i + 2] == '1' ? 1 : 0;
+            }
+        }
+        return 0;
+    }
+
+    private void handleCommand(byte[] raw, int rawLen) {
         int semi = -1;
-        for (int i = 0; i < raw.length; i++) {
+        for (int i = 0; i < rawLen; i++) {
             if (raw[i] == ';') { semi = i; break; }
         }
-        String header = semi >= 0
-            ? new String(raw, 0, semi, StandardCharsets.US_ASCII)
-            : new String(raw, StandardCharsets.US_ASCII);
-        int pOff = semi >= 0 ? semi + 1 : raw.length;
-        int pLen = raw.length - pOff;
+        int hLen = semi >= 0 ? semi : rawLen;
+        int pOff = semi >= 0 ? semi + 1 : rawLen;
+        int pLen = rawLen - pOff;
 
+        // Zero-alloc fast path for middle continuation chunks (m=1)
+        if (mChunkActive) {
+            int more = scanMoreFlag(raw, hLen);
+            if (more == 1) {
+                if (pLen > 0) appendBase64(raw, pOff, pLen);
+                return;
+            }
+        }
+
+        String header = new String(raw, 0, hLen, StandardCharsets.US_ASCII);
         Map<String, String> params = new HashMap<>();
         if (!header.isEmpty()) {
             String[] parts = header.split(",");
@@ -170,7 +198,6 @@ public final class KittyGraphicsHandler {
         int more = parseInt(params, "m", 0);
         if (mChunkActive) {
             if (pLen > 0) appendBase64(raw, pOff, pLen);
-            if (more == 1) return;
             flushBase64Rem();
             Map<String, String> merged = new HashMap<>(mChunkParams);
             merged.putAll(params);
@@ -189,6 +216,15 @@ public final class KittyGraphicsHandler {
             mChunkParams.putAll(params);
             mChunkPayload.reset();
             mB64RemLen = 0;
+            int sw = parseInt(params, "s", 0);
+            int sh = parseInt(params, "v", 0);
+            if (sw > 0 && sh > 0 && !"z".equals(params.get("o"))) {
+                int bpp = parseInt(params, "f", 32) == 24 ? 3 : 4;
+                long est = (long) sw * sh * bpp;
+                if (est > 0 && est <= MAX_CACHE_BYTES) {
+                    mChunkPayload.ensureCapacity((int) est);
+                }
+            }
             if (pLen > 0) appendBase64(raw, pOff, pLen);
             return;
         }
@@ -212,13 +248,7 @@ public final class KittyGraphicsHandler {
             if (b == '\n' || b == '\r' || b == ' ' || b == '\t') continue;
             mB64Rem[mB64RemLen++] = b;
         }
-        if (mB64RemLen == 4) {
-            try {
-                byte[] d = Base64.decode(mB64Rem, 0, 4, Base64.DEFAULT);
-                if (d.length > 0) mChunkPayload.write(d, 0, d.length);
-            } catch (Throwable ignored) {}
-            mB64RemLen = 0;
-        }
+        if (mB64RemLen == 4) decodeRem4();
         // Fast bulk decode when remaining slice has no whitespace
         int rem = end - i;
         if (rem <= 0) return;
@@ -250,6 +280,31 @@ public final class KittyGraphicsHandler {
                 mB64RemLen = 0;
             }
         }
+    }
+
+    private static int b64Val(byte b) {
+        if (b >= 'A' && b <= 'Z') return b - 'A';
+        if (b >= 'a' && b <= 'z') return b - 'a' + 26;
+        if (b >= '0' && b <= '9') return b - '0' + 52;
+        if (b == '+' || b == '-') return 62;
+        if (b == '/' || b == '_') return 63;
+        return -1;
+    }
+
+    private void decodeRem4() {
+        int v0 = b64Val(mB64Rem[0]), v1 = b64Val(mB64Rem[1]);
+        if (v0 >= 0 && v1 >= 0) {
+            int out = 0;
+            mB64Out3[out++] = (byte) ((v0 << 2) | (v1 >> 4));
+            int v2 = mB64Rem[2] == '=' ? -1 : b64Val(mB64Rem[2]);
+            int v3 = mB64Rem[3] == '=' ? -1 : b64Val(mB64Rem[3]);
+            if (v2 >= 0) {
+                mB64Out3[out++] = (byte) (((v1 & 0x0F) << 4) | (v2 >> 2));
+                if (v3 >= 0) mB64Out3[out++] = (byte) (((v2 & 0x03) << 6) | v3);
+            }
+            mChunkPayload.write(mB64Out3, 0, out);
+        }
+        mB64RemLen = 0;
     }
 
     private void flushBase64Rem() {
@@ -443,8 +498,20 @@ public final class KittyGraphicsHandler {
         while (mCacheBytes > MAX_CACHE_BYTES && it.hasNext()) {
             Map.Entry<Integer, Bitmap> e = it.next();
             if (e.getKey() == id) break;
+            int evId = e.getKey();
             mCacheBytes -= e.getValue().getAllocationByteCount();
-            mIdToBitmapNum.remove(e.getKey());
+            Integer evBnum = mIdToBitmapNum.remove(evId);
+            mVirtualOrigins.remove(evId);
+            if (evBnum != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(evBnum);
+            java.util.ArrayList<Long> evKeys = new java.util.ArrayList<>();
+            for (long pk : mPlacementToBitmapNum.keySet()) {
+                if ((int) (pk >>> 32) == evId) evKeys.add(pk);
+            }
+            for (long pk : evKeys) {
+                Integer pb = mPlacementToBitmapNum.remove(pk);
+                mPlacementZ.remove(pk);
+                if (pb != null) mEmulator.getKittyScreen().removeTerminalBitmapByNum(pb);
+            }
             it.remove();
         }
     }
@@ -480,10 +547,13 @@ public final class KittyGraphicsHandler {
             }
         }
         if (cols > 0 || rows > 0) {
-            int targetW = cols > 0 ? cols * cellW : bmp.getWidth();
-            int targetH = rows > 0 ? rows * cellH : bmp.getHeight();
-            if (targetW > 0 && targetH > 0 && (targetW != bmp.getWidth() || targetH != bmp.getHeight())) {
-                renderBmp = Bitmap.createScaledBitmap(bmp, Math.min(targetW, MAX_DIMENSION), Math.min(targetH, MAX_DIMENSION), true);
+            int rw = renderBmp.getWidth(), rh = renderBmp.getHeight();
+            int targetW = cols > 0 ? cols * cellW : rw;
+            int targetH = rows > 0 ? rows * cellH : rh;
+            if (targetW > 0 && targetH > 0 && (targetW != rw || targetH != rh)) {
+                Bitmap scaled = Bitmap.createScaledBitmap(renderBmp, Math.min(targetW, MAX_DIMENSION), Math.min(targetH, MAX_DIMENSION), true);
+                if (renderBmp != bmp && scaled != renderBmp) renderBmp.recycle();
+                renderBmp = scaled;
             }
         }
         if (offX > 0 || offY > 0) {
