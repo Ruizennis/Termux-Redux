@@ -7,3 +7,4 @@ keys/
 local.properties
 .gradle/
 **/build/
+app/app/src/main/assets/tests/*

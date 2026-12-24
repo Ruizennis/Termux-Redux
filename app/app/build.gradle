@@ -332,3 +332,11 @@ tasks.named("preBuild") {
         }
     }
 }
+
+tasks.register("reduxBundleTests", Copy) {
+    def pkg = project.findProperty("REDUX_PKG") ?: "com.reduxD"
+    onlyIf { pkg == "com.reduxT" }
+    from rootProject.file("../TESTS")
+    into file("src/main/assets/tests")
+}
+preBuild.dependsOn("reduxBundleTests")
