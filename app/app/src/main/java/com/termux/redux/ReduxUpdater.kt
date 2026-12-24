@@ -64,7 +64,7 @@ object ReduxUpdater {
             if (pat.isBlank()) error("No release APK found on GitHub Releases.")
             val url = URL("https://api.github.com/repos/${repo.trim()}/actions/artifacts?per_page=1")
             val conn = (url.openConnection() as HttpURLConnection).apply {
-                if (!info.isDirectApk && pat.isNotBlank()) setRequestProperty("Authorization", "Bearer ${pat.trim()}")
+                if (pat.isNotBlank()) setRequestProperty("Authorization", "Bearer ${pat.trim()}")
                 setRequestProperty("Accept", "application/vnd.github+json")
                 connectTimeout = 15000
                 readTimeout = 15000
@@ -113,7 +113,7 @@ object ReduxUpdater {
 
             val apiConn = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                setRequestProperty("Authorization", "Bearer ${pat.trim()}")
+                if (!info.isDirectApk && pat.isNotBlank()) setRequestProperty("Authorization", "Bearer ${pat.trim()}")
                 setRequestProperty("Accept", "application/vnd.github+json")
                 connectTimeout = 20000
                 readTimeout = 30000
