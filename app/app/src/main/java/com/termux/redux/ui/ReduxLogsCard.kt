@@ -67,24 +67,6 @@ fun ReduxLogsCard() {
                 }
             },
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = { viewerText = combinedLogs(); showViewer = true }) { Text("View") }
-            TextButton(onClick = {
-                val f = File(ReduxDebPatcher.logDir(context), "redux-logs.txt").apply { writeText(combinedLogs()) }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.redux.fileprovider", f)
-                val i = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(Intent.createChooser(i, "Share Redux logs"))
-            }) { Text("Share") }
-            TextButton(onClick = { saveLauncher.launch("redux-logs.txt") }) { Text("Save") }
-            TextButton(onClick = {
-                ReduxDebPatcher.clearLogs(context)
-                Toast.makeText(context, "Logs cleared", Toast.LENGTH_SHORT).show()
-            }) { Text("Clear") }
-        }
     }
 
     if (showViewer) {

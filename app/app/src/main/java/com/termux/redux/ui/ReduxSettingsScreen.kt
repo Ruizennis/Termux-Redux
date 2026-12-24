@@ -271,8 +271,7 @@ fun ReduxSettingsScreen(
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 SwitchRow(
                     icon = Icons.Rounded.Fullscreen,
-                    title = "Fullscreen (hide status bar)",
-                    subtitle = "Hide top system status bar in terminal",
+                    title = "Hide top status bar",
                     checked = hideStatusBar,
                     onCheckedChange = {
                         hideStatusBar = it
@@ -282,7 +281,6 @@ fun ReduxSettingsScreen(
                 SwitchRow(
                     icon = Icons.Rounded.VisibilityOff,
                     title = "Hide bottom navigation bar",
-                    subtitle = "Immersive mode hides bottom UI bar too",
                     checked = hideNavBar,
                     onCheckedChange = {
                         hideNavBar = it
