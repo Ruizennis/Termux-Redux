@@ -45,7 +45,9 @@ class SettingsActivity : AppCompatActivity() {
             var themeMode by remember { mutableStateOf(if (ReduxPrefs.useOled && ReduxPrefs.themeMode == "dark") "oled" else ReduxPrefs.themeMode) }
             var dynamicColors by remember { mutableStateOf(ReduxPrefs.useDynamicColors) }
             var accent by remember { mutableStateOf(ReduxPrefs.accentPreset) }
+            var themeTick by remember { mutableStateOf(0) }
 
+            val _themeTick = themeTick
             ReduxTheme(
                 themeMode = themeMode,
                 useDynamicColors = dynamicColors,
@@ -68,6 +70,7 @@ class SettingsActivity : AppCompatActivity() {
                         themeMode = m
                         dynamicColors = d
                         accent = a
+                        themeTick += 1
                     },
                 )
             }

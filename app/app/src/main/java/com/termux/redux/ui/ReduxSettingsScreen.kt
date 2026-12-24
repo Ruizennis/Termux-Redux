@@ -86,7 +86,7 @@ fun ReduxSettingsScreen(
     var doubleBackToExit by remember { mutableStateOf(ReduxPrefs.doubleBackToExit) }
     var githubRepo by remember { mutableStateOf(ReduxPrefs.githubRepo) }
     var githubPat by remember { mutableStateOf(ReduxPrefs.githubPat) }
-    var updateStatus by remember { mutableStateOf("Checks latest successful workflow artifact") }
+    var updateStatus by remember { mutableStateOf("Checks latest GitHub Release on main") }
     var checkingUpdates by remember { mutableStateOf(false) }
 
     val fontPicker = rememberLauncherForActivityResult(
@@ -189,11 +189,11 @@ fun ReduxSettingsScreen(
                 }
                 "about" -> {
                     ReduxCard(title = "Termux Redux") {
-                        Text("Based on the open-source Termux app (GPLv3).", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Based on the open-source Termux app", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            ChromeSettingsRow(Icons.Rounded.Terminal, "Termux Redux on GitHub", "github.com/Ruizennis/Termux-Redux", isFirst = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Ruizennis/Termux-Redux"))) }
-                            ChromeSettingsRow(Icons.Rounded.Info, "Upstream Termux", "github.com/termux/termux-app") { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-app"))) }
-                            ChromeSettingsRow(Icons.Rounded.Info, "Termux Packages", "github.com/termux/termux-packages") { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-packages"))) }
+                            ChromeSettingsRow(GitHubIcon, "Termux Redux on GitHub", "github.com/Ruizennis/Termux-Redux", isFirst = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/Ruizennis/Termux-Redux"))) }
+                            ChromeSettingsRow(GitHubIcon, "Upstream Termux", "github.com/termux/termux-app") { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-app"))) }
+                            ChromeSettingsRow(GitHubIcon, "Termux Packages", "github.com/termux/termux-packages") { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/termux/termux-packages"))) }
                             ChromeSettingsRow(Icons.Rounded.Info, "License", "GNU GPL v3.0", isLast = true) { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.gnu.org/licenses/gpl-3.0.html"))) }
                         }
                     }
@@ -569,7 +569,7 @@ fun ReduxSettingsScreen(
                         githubPat = it
                         ReduxPrefs.save(context) { putString("github_pat", it.trim()) }
                     },
-                    label = { Text("GitHub PAT (required for artifacts)") },
+                    label = { Text("GitHub PAT (optional for releases)") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
@@ -971,7 +971,7 @@ private fun FontPickerDialog(onDismiss: () -> Unit) {
                             modifier = Modifier.size(18.dp).padding(top = 1.dp),
                         )
                         Text(
-                            text = "Since Termux:Styling capabilities are bundled in by default, fonts are downloaded on demand to keep the APK light like upstream Termux. The default Termux font is always available offline.",
+                            text = "Since Styling capabilities are bundled in by default, fonts are downloaded on demand to keep the APK light; The default Termux font is always available offline.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1166,4 +1166,21 @@ private fun ChromeSettingsRow(
             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+private val GitHubIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "GitHub",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        addPath(
+            pathData = androidx.compose.ui.graphics.vector.PathParser()
+                .parsePathString("M12,2C6.477,2 2,6.484 2,12.017c0,4.425 2.865,8.18 6.839,9.504c0.5,0.092 0.682,-0.217 0.682,-0.483c0,-0.237 -0.008,-0.868 -0.013,-1.703c-2.782,0.605 -3.369,-1.343 -3.369,-1.343c-0.454,-1.158 -1.11,-1.466 -1.11,-1.466c-0.908,-0.62 0.069,-0.608 0.069,-0.608c1.003,0.07 1.531,1.032 1.531,1.032c0.892,1.53 2.341,1.088 2.91,0.832c0.092,-0.647 0.35,-1.088 0.636,-1.338c-2.22,-0.253 -4.555,-1.113 -4.555,-4.951c0,-1.093 0.39,-1.988 1.029,-2.688c-0.103,-0.253 -0.446,-1.272 0.098,-2.65c0,0 0.84,-0.27 2.75,1.026A9.564,9.564 0 0,1 12,6.844c0.85,0.004 1.705,0.115 2.504,0.337c1.909,-1.296 2.747,-1.027 2.747,-1.027c0.546,1.379 0.202,2.398 0.1,2.651c0.64,0.7 1.028,1.595 1.028,2.688c0,3.848 -2.339,4.695 -4.566,4.943c0.359,0.309 0.678,0.92 0.678,1.855c0,1.338 -0.012,2.419 -0.012,2.747c0,0.268 0.18,0.58 0.688,0.482A10.019,10.019 0 0,0 22,12.017C22,6.484 17.522,2 12,2z")
+                .toNodes(),
+            fill = androidx.compose.ui.graphics.SolidColor(Color.White),
+        )
+    }.build()
 }

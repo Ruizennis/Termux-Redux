@@ -19,16 +19,52 @@ object ReduxUpdater {
         val createdAt: String,
         val sha: String,
         val downloadUrl: String,
+        val isDirectApk: Boolean = false,
     ) {
         val sizeLabel: String get() = "%.1f MB".format(sizeBytes / (1024.0 * 1024.0))
         val shortDate: String get() = createdAt.replace("T", " ").take(16)
     }
 
+    private fun fetchLatestReleaseApk(repo: String, pat: String): ArtifactInfo? {
+        val url = URL("https://api.github.com/repos/${repo.trim()}/releases/latest")
+        val conn = (url.openConnection() as HttpURLConnection).apply {
+            if (pat.isNotBlank()) setRequestProperty("Authorization", "Bearer ${pat.trim()}")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            connectTimeout = 15000
+            readTimeout = 15000
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) return null
+        val body = conn.inputStream?.bufferedReader()?.readText().orEmpty()
+        val rel = JSONObject(body)
+        val tag = rel.optString("tag_name", "latest")
+        val published = rel.optString("published_at", "")
+        val assets = rel.optJSONArray("assets") ?: return null
+        for (i in 0 until assets.length()) {
+            val a = assets.getJSONObject(i)
+            val name = a.optString("name", "")
+            val dl = a.optString("browser_download_url", "")
+            if (name.endsWith(".apk") && dl.isNotBlank()) {
+                return ArtifactInfo(
+                    name = "$tag — $name",
+                    sizeBytes = a.optLong("size", 0L),
+                    createdAt = published,
+                    sha = "",
+                    downloadUrl = dl,
+                    isDirectApk = true,
+                )
+            }
+        }
+        return null
+    }
+
     suspend fun fetchLatestInfo(repo: String, pat: String): Result<ArtifactInfo> = withContext(Dispatchers.IO) {
         runCatching {
+            fetchLatestReleaseApk(repo, pat)?.let { return@runCatching it }
+            if (pat.isBlank()) error("No release APK found on GitHub Releases.")
             val url = URL("https://api.github.com/repos/${repo.trim()}/actions/artifacts?per_page=1")
             val conn = (url.openConnection() as HttpURLConnection).apply {
-                setRequestProperty("Authorization", "Bearer ${pat.trim()}")
+                if (!info.isDirectApk && pat.isNotBlank()) setRequestProperty("Authorization", "Bearer ${pat.trim()}")
                 setRequestProperty("Accept", "application/vnd.github+json")
                 connectTimeout = 15000
                 readTimeout = 15000
@@ -59,7 +95,6 @@ object ReduxUpdater {
         pat: String,
         onStatus: (String) -> Unit,
     ): String = withContext(Dispatchers.IO) {
-        if (pat.isBlank()) return@withContext "Add a GitHub PAT first (required to download workflow artifacts)."
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val zipFile = File(updatesDir, "redux-artifact.zip")
         val apkFile = File(updatesDir, "redux-update.apk")
@@ -101,7 +136,7 @@ object ReduxUpdater {
             var readTotal = 0L
             var lastUiMs = 0L
             dlConn.inputStream.use { inp ->
-                FileOutputStream(zipFile).use { out ->
+                FileOutputStream(if (info.isDirectApk) apkFile else zipFile).use { out ->
                     val buf = ByteArray(32768)
                     while (true) {
                         val n = inp.read(buf)
@@ -122,19 +157,21 @@ object ReduxUpdater {
                 }
             }
 
-            withContext(Dispatchers.Main) { onStatus("Extracting APK...") }
-            var foundApk = false
-            ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
-                while (true) {
-                    val entry = zis.nextEntry ?: break
-                    if (entry.name.endsWith(".apk")) {
-                        FileOutputStream(apkFile).use { out -> zis.copyTo(out) }
-                        foundApk = true
-                        break
+            if (!info.isDirectApk) {
+                withContext(Dispatchers.Main) { onStatus("Extracting APK...") }
+                var foundApk = false
+                ZipInputStream(zipFile.inputStream().buffered()).use { zis ->
+                    while (true) {
+                        val entry = zis.nextEntry ?: break
+                        if (entry.name.endsWith(".apk")) {
+                            FileOutputStream(apkFile).use { out -> zis.copyTo(out) }
+                            foundApk = true
+                            break
+                        }
                     }
                 }
+                if (!foundApk) error("No .apk found inside artifact zip.")
             }
-            if (!foundApk) error("No .apk found inside artifact zip.")
 
             withContext(Dispatchers.Main) {
                 onStatus("Launching installer...")
