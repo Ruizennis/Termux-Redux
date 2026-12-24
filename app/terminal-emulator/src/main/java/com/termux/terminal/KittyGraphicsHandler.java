@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.zip.Inflater;
 
 /**
  * Kitty Graphics Protocol MVP handler (ESC _ G ... ESC \).
@@ -34,6 +35,8 @@ public final class KittyGraphicsHandler {
     private boolean mChunkActive = false;
     private final Map<String, String> mChunkParams = new HashMap<>();
     private final ByteArrayOutputStream mChunkPayload = new ByteArrayOutputStream(65536);
+    private final byte[] mB64Rem = new byte[4];
+    private int mB64RemLen = 0;
 
     // 48 MB LRU image cache keyed by Kitty image id
     private long mCacheBytes = 0;
@@ -101,6 +104,7 @@ public final class KittyGraphicsHandler {
         mChunkActive = false;
         mChunkParams.clear();
         mChunkPayload.reset();
+        mB64RemLen = 0;
     }
 
     private void handleCommand(byte[] raw) {
@@ -127,17 +131,17 @@ public final class KittyGraphicsHandler {
 
         int more = parseInt(params, "m", 0);
         if (mChunkActive) {
-            if (pLen > 0 && mChunkPayload.size() + pLen <= MAX_CACHE_BYTES * 2) {
-                mChunkPayload.write(raw, pOff, pLen);
-            }
+            if (pLen > 0) appendBase64(raw, pOff, pLen);
             if (more == 1) return;
+            flushBase64Rem();
             Map<String, String> merged = new HashMap<>(mChunkParams);
             merged.putAll(params);
-            byte[] fullPayload = mChunkPayload.toByteArray();
+            byte[] decoded = mChunkPayload.toByteArray();
             mChunkActive = false;
             mChunkParams.clear();
             mChunkPayload.reset();
-            execute(merged, fullPayload);
+            mB64RemLen = 0;
+            execute(merged, decoded);
             return;
         }
 
@@ -146,17 +150,80 @@ public final class KittyGraphicsHandler {
             mChunkParams.clear();
             mChunkParams.putAll(params);
             mChunkPayload.reset();
-            if (pLen > 0) {
-                mChunkPayload.write(raw, pOff, pLen);
-            }
+            mB64RemLen = 0;
+            if (pLen > 0) appendBase64(raw, pOff, pLen);
             return;
         }
 
-        byte[] payload = pLen > 0 ? java.util.Arrays.copyOfRange(raw, pOff, raw.length) : new byte[0];
-        execute(params, payload);
+        byte[] decoded;
+        try {
+            decoded = pLen > 0 ? Base64.decode(raw, pOff, pLen, Base64.DEFAULT) : new byte[0];
+        } catch (Throwable t) {
+            decoded = new byte[0];
+        }
+        execute(params, decoded);
     }
 
-    private void execute(Map<String, String> params, byte[] payloadAscii) {
+    private void appendBase64(byte[] src, int off, int len) {
+        if (mChunkPayload.size() >= MAX_CACHE_BYTES * 2) return;
+        int end = off + len;
+        int i = off;
+        // Fill carry buffer if partial quartet exists
+        while (mB64RemLen > 0 && mB64RemLen < 4 && i < end) {
+            byte b = src[i++];
+            if (b == '\n' || b == '\r' || b == ' ' || b == '\t') continue;
+            mB64Rem[mB64RemLen++] = b;
+        }
+        if (mB64RemLen == 4) {
+            try {
+                byte[] d = Base64.decode(mB64Rem, 0, 4, Base64.DEFAULT);
+                if (d.length > 0) mChunkPayload.write(d, 0, d.length);
+            } catch (Throwable ignored) {}
+            mB64RemLen = 0;
+        }
+        // Fast bulk decode when remaining slice has no whitespace
+        int rem = end - i;
+        if (rem <= 0) return;
+        boolean hasWs = false;
+        for (int k = i; k < end; k++) {
+            byte b = src[k];
+            if (b == '\n' || b == '\r' || b == ' ' || b == '\t') { hasWs = true; break; }
+        }
+        if (!hasWs) {
+            int bulk = (rem / 4) * 4;
+            if (bulk > 0) {
+                try {
+                    byte[] d = Base64.decode(src, i, bulk, Base64.DEFAULT);
+                    if (d.length > 0) mChunkPayload.write(d, 0, d.length);
+                } catch (Throwable ignored) {}
+                i += bulk;
+            }
+        }
+        // Buffer leftover bytes (or whitespace-mixed tail)
+        while (i < end) {
+            byte b = src[i++];
+            if (b == '\n' || b == '\r' || b == ' ' || b == '\t') continue;
+            mB64Rem[mB64RemLen++] = b;
+            if (mB64RemLen == 4) {
+                try {
+                    byte[] d = Base64.decode(mB64Rem, 0, 4, Base64.DEFAULT);
+                    if (d.length > 0) mChunkPayload.write(d, 0, d.length);
+                } catch (Throwable ignored) {}
+                mB64RemLen = 0;
+            }
+        }
+    }
+
+    private void flushBase64Rem() {
+        if (mB64RemLen <= 0) return;
+        try {
+            byte[] d = Base64.decode(mB64Rem, 0, mB64RemLen, Base64.DEFAULT);
+            if (d.length > 0) mChunkPayload.write(d, 0, d.length);
+        } catch (Throwable ignored) {}
+        mB64RemLen = 0;
+    }
+
+    private void execute(Map<String, String> params, byte[] decodedPayload) {
         String action = params.getOrDefault("a", "T");
         int imageId = parseInt(params, "i", 0);
         int quiet = parseInt(params, "q", 0);
@@ -178,7 +245,7 @@ public final class KittyGraphicsHandler {
         }
 
         if ("q".equals(action)) {
-            Bitmap bmp = decodePayload(params, payloadAscii);
+            Bitmap bmp = decodePayload(params, decodedPayload);
             if (bmp != null) {
                 bmp.recycle();
                 reply(imageId, quiet, "OK");
@@ -189,20 +256,24 @@ public final class KittyGraphicsHandler {
         }
 
         // a=T (transmit+display) or a=t (transmit only)
-        Bitmap bmp = decodePayload(params, payloadAscii);
+        Bitmap bmp = decodePayload(params, decodedPayload);
         if (bmp == null) {
             reply(imageId, quiet, "EINVAL:decode failed");
             return;
         }
         int id = imageId > 0 ? imageId : mNextAutoId++;
-        putCachedBitmap(id, bmp);
-        if ("T".equals(action)) {
-            placeBitmap(id, bmp, params);
+        if ("T".equals(action) && (parseInt(params, "c", 0) > 0 || parseInt(params, "r", 0) > 0)) {
+            Bitmap cached = placeBitmap(id, bmp, params);
+            if (cached != bmp) bmp.recycle();
+            putCachedBitmap(id, cached);
+        } else {
+            putCachedBitmap(id, bmp);
+            if ("T".equals(action)) placeBitmap(id, bmp, params);
         }
         reply(id, quiet, "OK");
     }
 
-    private Bitmap decodePayload(Map<String, String> params, byte[] payloadAscii) {
+    private Bitmap decodePayload(Map<String, String> params, byte[] decodedPayload) {
         try {
             String transmission = params.getOrDefault("t", "d");
             int format = parseInt(params, "f", 32);
@@ -211,9 +282,9 @@ public final class KittyGraphicsHandler {
 
             byte[] rawBytes;
             if ("d".equals(transmission)) {
-                rawBytes = Base64.decode(payloadAscii, Base64.DEFAULT);
+                rawBytes = decodedPayload;
             } else if ("f".equals(transmission) || "t".equals(transmission)) {
-                String path = new String(Base64.decode(payloadAscii, Base64.DEFAULT), StandardCharsets.UTF_8).trim();
+                String path = new String(decodedPayload, StandardCharsets.UTF_8).trim();
                 File f = new File(path);
                 if (!isAllowedPath(f)) return null;
                 if (!f.exists() || !f.isFile()) return null;
@@ -234,6 +305,10 @@ public final class KittyGraphicsHandler {
             }
 
             if (rawBytes == null || rawBytes.length == 0) return null;
+            if ("z".equals(params.get("o"))) {
+                rawBytes = inflateZlib(rawBytes);
+                if (rawBytes == null || rawBytes.length == 0) return null;
+            }
 
             Bitmap bmp;
             if (format == 100) {
@@ -264,7 +339,7 @@ public final class KittyGraphicsHandler {
                     int b = rawBytes[off + 2] & 0xFF;
                     argb[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
                 }
-                bmp = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888);
+                bmp = Bitmap.createBitmap(argb, width, height, Bitmap.Config.RGB_565);
             } else {
                 return null;
             }
@@ -284,11 +359,36 @@ public final class KittyGraphicsHandler {
         }
     }
 
+    private static byte[] inflateZlib(byte[] src) {
+        Inflater inf = new Inflater();
+        ByteArrayOutputStream out = new ByteArrayOutputStream(Math.min(src.length * 4, 1024 * 1024));
+        byte[] buf = new byte[16384];
+        try {
+            inf.setInput(src);
+            while (!inf.finished()) {
+                int n = inf.inflate(buf);
+                if (n == 0) {
+                    if (inf.needsInput() || inf.needsDictionary()) break;
+                    continue;
+                }
+                if (out.size() + n > MAX_CACHE_BYTES * 2) return null;
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            inf.end();
+        }
+    }
+
     private boolean isAllowedPath(File f) {
         try {
             String cp = f.getCanonicalPath();
-            return cp.startsWith("/data/data/")
-                || cp.startsWith("/data/user/")
+            return cp.startsWith("/data/data/com.reduxD/")
+                || cp.startsWith("/data/data/com.reduxT/")
+                || cp.startsWith("/data/user/0/com.reduxD/")
+                || cp.startsWith("/data/user/0/com.reduxT/")
                 || cp.startsWith("/sdcard/")
                 || cp.startsWith("/storage/emulated/0/");
         } catch (Throwable t) {
@@ -311,7 +411,7 @@ public final class KittyGraphicsHandler {
         }
     }
 
-    private void placeBitmap(int kittyId, Bitmap bmp, Map<String, String> params) {
+    private Bitmap placeBitmap(int kittyId, Bitmap bmp, Map<String, String> params) {
         int cellW = mEmulator.getCellWidthPixels();
         int cellH = mEmulator.getCellHeightPixels();
         if (cellW <= 0) cellW = 11;
@@ -337,7 +437,7 @@ public final class KittyGraphicsHandler {
                 mIdToBitmapNum.put(kittyId, bnum);
                 mVirtualOrigins.remove(kittyId);
             }
-            return;
+            return renderBmp;
         }
         int bitmapNum = mEmulator.getKittyScreen().addKittyBitmap(
             renderBmp, mEmulator.getCursorCol(), mEmulator.getCursorRow(), cellW, cellH
@@ -350,6 +450,7 @@ public final class KittyGraphicsHandler {
                 mEmulator.setKittyCursorPosition(0, newRow);
             }
         }
+        return renderBmp;
     }
 
     private void handleDelete(Map<String, String> params) {
