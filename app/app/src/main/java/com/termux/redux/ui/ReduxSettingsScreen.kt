@@ -270,7 +270,7 @@ fun ReduxSettingsScreen(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 SwitchRow(
-                    icon = Icons.Rounded.Fullscreen,
+                    icon = Icons.Rounded.VisibilityOff,
                     title = "Hide top status bar",
                     checked = hideStatusBar,
                     onCheckedChange = {

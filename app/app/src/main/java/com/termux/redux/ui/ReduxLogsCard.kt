@@ -46,7 +46,7 @@ fun ReduxLogsCard() {
 
     ReduxCard(title = "Logs") {
         SwitchRow(
-            icon = Icons.Rounded.DoNotDisturbOn,
+            icon = Icons.Rounded.Block,
             title = "Disable all logs",
             subtitle = "Stop writing local setup & patch logs",
             checked = disableAll,
@@ -56,7 +56,7 @@ fun ReduxLogsCard() {
             },
         )
         SwitchRow(
-            icon = Icons.Rounded.Description,
+            icon = Icons.Rounded.ManageHistory,
             title = "Log .deb patches",
             subtitle = "Record every package patched for ${TermuxConstants.TERMUX_PACKAGE_NAME}",
             checked = logDeb && !disableAll,
