@@ -7,6 +7,11 @@ import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -170,9 +175,9 @@ fun ReduxSettingsScreen(
                 "home" -> {
                     Text("Basics", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 4.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, background, active key color", isFirst = true) { page = "appearance" }
+                        ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, icon, background & key color", isFirst = true) { page = "appearance" }
                         ChromeSettingsRow(Icons.Rounded.Speed, "Mirrors", "Repository & speed test") { page = "mirrors" }
-                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling & font", isLast = true) { page = "terminal" }
+                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font & logs", isLast = true) { page = "terminal" }
                     }
                     Text("Advanced", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -234,26 +239,32 @@ fun ReduxSettingsScreen(
                         },
                     )
                 }
-                if (!useDynamicColors || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                    Text("Accent color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AccentPresets.forEach { (key, color) ->
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .border(
-                                        width = if (accentPreset == key) 3.dp else 0.dp,
-                                        color = if (accentPreset == key) MaterialTheme.colorScheme.onSurface else Color.Transparent,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable {
-                                        accentPreset = key
-                                        ReduxPrefs.save(context) { putString("accent_preset", key) }
-                                        onThemeChanged(themeMode, useDynamicColors, accentPreset)
-                                    }
-                            )
+                AnimatedVisibility(
+                    visible = !useDynamicColors || Build.VERSION.SDK_INT < Build.VERSION_CODES.S,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Accent color", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AccentPresets.forEach { (key, color) ->
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(color)
+                                        .border(
+                                            width = if (accentPreset == key) 3.dp else 0.dp,
+                                            color = if (accentPreset == key) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable {
+                                            accentPreset = key
+                                            ReduxPrefs.save(context) { putString("accent_preset", key) }
+                                            onThemeChanged(themeMode, useDynamicColors, accentPreset)
+                                        }
+                                )
+                            }
                         }
                     }
                 }
@@ -290,53 +301,13 @@ fun ReduxSettingsScreen(
                 )
             }
 
-            // --- Styling Card (merged Termux:Styling) ---
-
-            ReduxCard(title = "Terminal Styling") {
-
+            ReduxCard(title = "App Icon") {
                 ActionRow(
-                    icon = Icons.Rounded.ColorLens,
-                    title = "Color scheme",
-                    subtitle = "Search and preview built-in themes",
-                    onClick = { showColorDialog = true },
+                    icon = Icons.Rounded.Apps,
+                    title = "Launcher icon",
+                    subtitle = "Active: ${com.termux.redux.ReduxIconManager.labelFor(selectedIcon)}",
+                    onClick = { showIconDialog = true },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = {
-                        listOf(File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/colors.properties"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".config/termux/colors.properties"), File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "colors.properties")).forEach { if (it.exists()) it.delete() }
-                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
-                        Toast.makeText(context, "Color scheme reset to default", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Reset colors")
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                ActionRow(
-                    icon = Icons.Rounded.FontDownload,
-                    title = "Terminal font",
-                    subtitle = "Choose from bundled fonts",
-                    onClick = { showFontDialog = true },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")) },
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Upload font")
-                    }
-                    TextButton(onClick = {
-                        listOf(File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/font.ttf"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".config/termux/font.ttf"), File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "font.ttf")).forEach { if (it.exists()) it.delete() }
-                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
-                        Toast.makeText(context, "Font reset to default", Toast.LENGTH_SHORT).show()
-                    }) {
-                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Reset font")
-                    }
-                }
             }
 
 
@@ -353,39 +324,47 @@ fun ReduxSettingsScreen(
                         ReduxPrefs.save(context) { putBoolean("bg_wallpaper_mode", it) }
                     },
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            imagePicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        },
-                        shape = RoundedCornerShape(50),
-                    ) {
-                        Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Pick image")
-                    }
-                    if (bgImagePath.isNotEmpty()) {
-                        TextButton(onClick = {
-                            File(bgImagePath).delete()
-                            bgImagePath = ""
-                            ReduxPrefs.save(context) { putString("bg_image_path", "") }
-                        }) { Text("Clear") }
-                    }
-                }
-                SliderRow("Terminal opacity", bgOpacity, 0.1f..1f, "${(bgOpacity * 100).toInt()}%") {
-                    bgOpacity = it
-                    ReduxPrefs.save(context) { putFloat("bg_opacity", it) }
-                }
-                SliderRow("Dim overlay", bgDim, 0f..0.9f, "${(bgDim * 100).toInt()}%") {
-                    bgDim = it
-                    ReduxPrefs.save(context) { putFloat("bg_dim", it) }
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    SliderRow("Blur radius", bgBlurDp, 0f..25f, "${bgBlurDp.toInt()} dp") {
-                        bgBlurDp = it
-                        ReduxPrefs.save(context) { putFloat("bg_blur_dp", it) }
+                AnimatedVisibility(
+                    visible = bgWallpaperMode,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    imagePicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                shape = RoundedCornerShape(50),
+                            ) {
+                                Icon(Icons.Rounded.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Pick image")
+                            }
+                            if (bgImagePath.isNotEmpty()) {
+                                TextButton(onClick = {
+                                    File(bgImagePath).delete()
+                                    bgImagePath = ""
+                                    ReduxPrefs.save(context) { putString("bg_image_path", "") }
+                                }) { Text("Clear") }
+                            }
+                        }
+                        SliderRow("Terminal opacity", bgOpacity, 0.1f..1f, "${(bgOpacity * 100).toInt()}%") {
+                            bgOpacity = it
+                            ReduxPrefs.save(context) { putFloat("bg_opacity", it) }
+                        }
+                        SliderRow("Dim overlay", bgDim, 0f..0.9f, "${(bgDim * 100).toInt()}%") {
+                            bgDim = it
+                            ReduxPrefs.save(context) { putFloat("bg_dim", it) }
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            SliderRow("Blur radius", bgBlurDp, 0f..25f, "${bgBlurDp.toInt()} dp") {
+                                bgBlurDp = it
+                                ReduxPrefs.save(context) { putFloat("bg_blur_dp", it) }
+                            }
+                        }
                     }
                 }
             }
@@ -425,38 +404,46 @@ fun ReduxSettingsScreen(
                     0xFFF87171.toInt(),
                     0xFFFFFFFF.toInt(),
                 )
-                Text(
-                    "Highlight color",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                AnimatedVisibility(
+                    visible = !extraKeyUseMonet,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
                 ) {
-                    ekColors.forEach { argb ->
-                        val selected = !extraKeyUseMonet && extraKeyActiveColor == argb
-                        Surface(
-                            onClick = {
-                                extraKeyUseMonet = false
-                                extraKeyActiveColor = argb
-                                ReduxPrefs.save(context) {
-                                    putBoolean("extra_key_use_monet", false)
-                                    putInt("extra_key_active_color", argb)
-                                }
-                                ReduxPrefs.load(context)
-                            },
-                            shape = androidx.compose.foundation.shape.CircleShape,
-                            color = Color(argb),
-                            border = androidx.compose.foundation.BorderStroke(
-                                width = if (selected) 3.dp else 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.25f),
-                            ),
-                            modifier = Modifier.size(30.dp),
-                        ) {}
+                    Column {
+                        Text(
+                            "Highlight color",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ekColors.forEach { argb ->
+                                val selected = !extraKeyUseMonet && extraKeyActiveColor == argb
+                                Surface(
+                                    onClick = {
+                                        extraKeyUseMonet = false
+                                        extraKeyActiveColor = argb
+                                        ReduxPrefs.save(context) {
+                                            putBoolean("extra_key_use_monet", false)
+                                            putInt("extra_key_active_color", argb)
+                                        }
+                                        ReduxPrefs.load(context)
+                                    },
+                                    shape = androidx.compose.foundation.shape.CircleShape,
+                                    color = Color(argb),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        width = if (selected) 3.dp else 1.dp,
+                                        color = if (selected) MaterialTheme.colorScheme.onSurface else Color.White.copy(alpha = 0.25f),
+                                    ),
+                                    modifier = Modifier.size(30.dp),
+                                ) {}
+                            }
+                        }
                     }
                 }
             }
@@ -482,7 +469,11 @@ fun ReduxSettingsScreen(
                         com.termux.redux.ReduxLinks.applyPrefs(context)
                     },
                 )
-                if (hl) {
+                AnimatedVisibility(
+                    visible = hl,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -508,22 +499,56 @@ fun ReduxSettingsScreen(
 
                 }
                 "terminal" -> {
-            ReduxLogsCard()
+            // --- Styling Card (merged Termux:Styling) ---
 
-            // --- Clipboard & OSC52 Card ---
+            ReduxCard(title = "Terminal Styling") {
 
-            // --- App Icon Card ---
-            ReduxCard(title = "App Icon") {
                 ActionRow(
-                    icon = Icons.Rounded.Apps,
-                    title = "Launcher icon",
-                    subtitle = "Active: ${com.termux.redux.ReduxIconManager.labelFor(selectedIcon)}",
-                    onClick = { showIconDialog = true },
+                    icon = Icons.Rounded.ColorLens,
+                    title = "Color scheme",
+                    subtitle = "Search and preview built-in themes",
+                    onClick = { showColorDialog = true },
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = {
+                        listOf(File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/colors.properties"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".config/termux/colors.properties"), File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "colors.properties")).forEach { if (it.exists()) it.delete() }
+                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                        Toast.makeText(context, "Color scheme reset to default", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset colors")
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                ActionRow(
+                    icon = Icons.Rounded.FontDownload,
+                    title = "Terminal font",
+                    subtitle = "Default offline; others download on demand",
+                    onClick = { showFontDialog = true },
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream", "*/*")) },
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Upload font")
+                    }
+                    TextButton(onClick = {
+                        listOf(File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".termux/font.ttf"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".config/termux/font.ttf"), File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "font.ttf")).forEach { if (it.exists()) it.delete() }
+                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                        Toast.makeText(context, "Font reset to default", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Reset font")
+                    }
+                }
             }
 
-            // --- Setup & Migration Card ---
-
+            ReduxLogsCard()
                 }
                 "updates" -> {
             ReduxCard(title = "Updates") {
@@ -576,7 +601,6 @@ fun ReduxSettingsScreen(
                 )
             }
 
-            // --- Display & Material You Card ---
 
                 }
                 "backup" -> {
@@ -685,15 +709,7 @@ fun ReduxSettingsScreen(
         )
     }
     if (showFontDialog) {
-        AssetPickerDialog(
-            title = "Select Font",
-            assetDir = "styling/fonts",
-            onDismiss = { showFontDialog = false },
-            onSelect = { fileName ->
-                applyStylingAsset(context, "styling/fonts/$fileName", "font.ttf")
-                showFontDialog = false
-            },
-        )
+        FontPickerDialog(onDismiss = { showFontDialog = false })
     }
 }
 
@@ -880,6 +896,222 @@ private fun applyStylingAsset(context: Context, assetPath: String, targetName: S
         Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
     }
 }
+
+private const val FONT_RAW_BASE_URL =
+    "https://raw.githubusercontent.com/Ruizennis/Termux-Redux/main/styling-fonts/"
+
+private val REMOTE_STYLING_FONTS = listOf(
+    "Anonymous-Pro.ttf",
+    "Bedstead-Condensed.ttf",
+    "CascadiaCode.ttf",
+    "Courier-Prime.ttf",
+    "D2-Coding.ttf",
+    "DejaVu-Sans-Mono.ttf",
+    "Fantasque-Sans-Mono.ttf",
+    "Fira-Code.ttf",
+    "Fira-Mono.ttf",
+    "GNU-FreeFont.ttf",
+    "Go-Mono.ttf",
+    "Hack.ttf",
+    "Hermit.ttf",
+    "Inconsolata.ttf",
+    "Iosevka.ttf",
+    "JetBrains-Mono.ttf",
+    "Liberation-Mono.ttf",
+    "Meslo.ttf",
+    "Monofur.ttf",
+    "Monoid.ttf",
+    "OpenDyslexic.ttf",
+    "Roboto-Mono.ttf",
+    "Source-Code-Pro.ttf",
+    "Terminus.ttf",
+    "Ubuntu-Mono.ttf",
+    "Victor-Mono.ttf",
+)
+
+@Composable
+private fun FontPickerDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var downloading by remember { mutableStateOf<String?>(null) }
+    val cacheDir = remember { File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "fonts") }
+    var cached by remember {
+        mutableStateOf(
+            (cacheDir.listFiles() ?: emptyArray())
+                .filter { it.isFile && it.length() > 0L }
+                .map { it.name }
+                .toSet()
+        )
+    }
+    val filtered = remember(query) {
+        if (query.isBlank()) REMOTE_STYLING_FONTS
+        else REMOTE_STYLING_FONTS.filter { it.contains(query, ignoreCase = true) }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (downloading == null) onDismiss() },
+        title = { Text("Select Font") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp).padding(top = 1.dp),
+                        )
+                        Text(
+                            text = "Since Termux:Styling capabilities are bundled in by default, fonts are downloaded on demand to keep the APK light like upstream Termux. The default Termux font is always available offline.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text("Search...") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = downloading == null) {
+                                    resetToDefaultFont(context)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 10.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Rounded.RestartAlt,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Default (Termux)", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text("Built-in offline", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    items(filtered) { fileName ->
+                        val label = fileName.substringBeforeLast('.').replace('-', ' ')
+                        val isCached = fileName in cached
+                        val isBusy = downloading == fileName
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(enabled = downloading == null) {
+                                    downloading = fileName
+                                    scope.launch {
+                                        val ok = downloadAndApplyFont(context, fileName, cacheDir)
+                                        downloading = null
+                                        if (ok) {
+                                            cached = cached + fileName
+                                            onDismiss()
+                                        }
+                                    }
+                                }
+                                .padding(vertical = 10.dp, horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            when {
+                                isBusy -> CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                isCached -> Icon(
+                                    Icons.Rounded.CheckCircle,
+                                    contentDescription = "Cached",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                else -> Icon(
+                                    Icons.Rounded.Download,
+                                    contentDescription = "Download",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = downloading == null) { Text("Close") }
+        },
+    )
+}
+
+private fun resetToDefaultFont(context: Context) {
+    runCatching {
+        val fontFile = File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH, "font.ttf")
+        if (fontFile.exists()) fontFile.delete()
+        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+        Toast.makeText(context, "Restored default Termux font", Toast.LENGTH_SHORT).show()
+    }.onFailure {
+        Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private suspend fun downloadAndApplyFont(context: Context, fileName: String, cacheDir: File): Boolean =
+    withContext(Dispatchers.IO) {
+        val cachedFile = File(cacheDir, fileName)
+        runCatching {
+            cacheDir.mkdirs()
+            if (!cachedFile.exists() || cachedFile.length() == 0L) {
+                val tmp = File(cacheDir, "$fileName.tmp")
+                val conn = (URL(FONT_RAW_BASE_URL + fileName).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) error("HTTP $code")
+                conn.inputStream.use { input ->
+                    FileOutputStream(tmp).use { output -> input.copyTo(output) }
+                }
+                if (tmp.length() == 0L) {
+                    tmp.delete()
+                    error("Empty download")
+                }
+                if (!tmp.renameTo(cachedFile)) {
+                    tmp.copyTo(cachedFile, overwrite = true)
+                    tmp.delete()
+                }
+            }
+            val dataDir = File(TermuxConstants.TERMUX_DATA_HOME_DIR_PATH)
+            dataDir.mkdirs()
+            cachedFile.copyTo(File(dataDir, "font.ttf"), overwrite = true)
+            withContext(Dispatchers.Main) {
+                context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                Toast.makeText(context, "Applied ${fileName.substringBeforeLast('.')}", Toast.LENGTH_SHORT).show()
+            }
+            true
+        }.getOrElse { err ->
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, "Download failed: ${err.message}", Toast.LENGTH_SHORT).show()
+            }
+            false
+        }
+    }
 
 private suspend fun checkLatestArtifact(repo: String, pat: String): String = withContext(Dispatchers.IO) {
     if (pat.isBlank()) return@withContext "Add a GitHub PAT first (required to read workflow artifacts)."

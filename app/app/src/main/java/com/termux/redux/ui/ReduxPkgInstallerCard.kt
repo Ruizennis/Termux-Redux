@@ -180,7 +180,8 @@ object ReduxPkgInstaller {
     fun start(ctx: Context) {
         if (running) return
         val app = ctx.applicationContext
-        val pkgFile = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt")
+        val tmpDir = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp")
+        val pkgFile = listOf(File(tmpDir, "pkg-list.txt"), File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt")).firstOrNull { it.exists() } ?: File(tmpDir, "pkg-list.txt")
         if (transferPkg && !pkgFile.exists()) { status = "pkg-list.txt not found."; return }
         val pkgs = runCatching {
             pkgFile.readLines().map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }
@@ -250,10 +251,11 @@ object ReduxPkgInstaller {
                 }
 
                 if (transferPip) {
-                    val pipList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt")
+                    val pipTmp = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp/pip-list.txt")
+                    val pipList = if (pipTmp.exists()) pipTmp else File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt")
                     val pipBin = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin/pip")
                     if (!pipList.exists()) {
-                        withContext(Dispatchers.Main) { appendLog(app, "No ~/pip-list.txt found — export with: pip freeze > ~/pip-list.txt") }
+                        withContext(Dispatchers.Main) { appendLog(app, "No ~/.redux/tmp/pip-list.txt found — export with: mkdir -p ~/.redux/tmp && pip freeze > ~/.redux/tmp/pip-list.txt") }
                     } else if (pipList.exists() && pipBin.exists()) {
                         withContext(Dispatchers.Main) { status = "Restoring pip packages..." }
                         runCatching {
@@ -298,6 +300,8 @@ object ReduxPkgInstaller {
                     }
                 }
                 backupDpkgOld(TermuxConstants.TERMUX_PREFIX_DIR_PATH)
+                runCatching { File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp/pkg-list.txt").delete() }
+                runCatching { File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp/pip-list.txt").delete() }
                 runCatching { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").delete() }
                 runCatching { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt").delete() }
                 runCatching { runApt(app, listOf("clean")) }
@@ -376,8 +380,8 @@ fun ReduxPkgInstallerCard() {
                 )
             }
 
-            val hasPkgList = remember { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").exists() }
-            val hasPipList = remember { File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt").exists() }
+            val hasPkgList = remember { File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp/pkg-list.txt").exists() || File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").exists() }
+            val hasPipList = remember { File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp/pip-list.txt").exists() || File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pip-list.txt").exists() }
             Text(
                 "Found: pkg-list.txt ${if (hasPkgList) "✓" else "✗"}  •  pip-list.txt ${if (hasPipList) "✓" else "✗"}",
                 style = MaterialTheme.typography.labelSmall,
