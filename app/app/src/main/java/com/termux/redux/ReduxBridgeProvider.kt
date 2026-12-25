@@ -18,6 +18,7 @@ import android.os.Process
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.DocumentsContract
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import android.widget.Toast
@@ -84,6 +85,7 @@ class ReduxBridgeProvider : ContentProvider() {
         }
         val file = resolveFile(raw, extras?.getString("cwd"))
         if (!file.exists()) return fail("File not found: ${file.absolutePath}")
+        if (file.isDirectory) return openDirectory(ctx, file)
         val isApk = file.extension.equals("apk", true) || forcedMime == "application/vnd.android.package-archive"
         if (isApk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
             val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
@@ -104,11 +106,39 @@ class ReduxBridgeProvider : ContentProvider() {
         return ok()
     }
 
+    private fun openDirectory(ctx: Context, dir: File): Bundle {
+        val path = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+        val extPrefix = "/storage/emulated/0"
+        val docUri = when {
+            path == extPrefix || path.startsWith("$extPrefix/") -> {
+                val rel = path.removePrefix(extPrefix).trimStart('/')
+                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+            }
+            path.startsWith("/sdcard/") || path == "/sdcard" -> {
+                val rel = path.removePrefix("/sdcard").trimStart('/')
+                DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:$rel")
+            }
+            else -> DocumentsContract.buildDocumentUri("${ctx.packageName}.documents", path)
+        }
+        val candidates = listOf(
+            DocumentsContract.Document.MIME_TYPE_DIR,
+            "resource/folder",
+        )
+        for (mime in candidates) {
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(docUri, mime)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (runCatching { ctx.startActivity(intent) }.isSuccess) return ok()
+        }
+        return fail("No file manager found to open folder: $path")
+    }
+
     private fun handleShare(ctx: Context, extras: Bundle?): Bundle {
         val target = extras?.getString("target")?.trim().orEmpty()
         val intent = if (target.isNotEmpty()) {
             val file = resolveFile(target, extras?.getString("cwd"))
             if (!file.exists()) return fail("File not found: ${file.absolutePath}")
+            if (file.isDirectory) return fail("Cannot share a directory: ${file.absolutePath}")
             val mime = extras?.getString("mime")?.takeIf { it.isNotBlank() } ?: guessMime(file)
             Intent(Intent.ACTION_SEND).apply {
                 type = mime
