@@ -2363,8 +2363,6 @@ public final class TerminalEmulator {
             case '=':
                 continueSequence(ESC_CSI_EQUALS);
                 break;
-                continueSequence(ESC_CSI_UNSUPPORTED_PARAMETER_BYTE);
-                break;
             case '`': // Horizontal position absolute (HPA - http://www.vt100.net/docs/vt510-rm/HPA).
                 setCursorColRespectingOriginMode(getArg0(1) - 1);
                 break;
