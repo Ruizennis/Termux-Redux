@@ -67,7 +67,7 @@ public class TerminalToolbarViewPager {
                 try {
                     com.termux.shared.termux.extrakeys.ExtraKeysInfo fInfo = new com.termux.shared.termux.extrakeys.ExtraKeysInfo(
                         "[[\"F1\",\"F2\",\"F3\",\"F4\",\"F5\",\"F6\"],[\"F7\",\"F8\",\"F9\",\"F10\",\"F11\",\"F12\"]]",
-                        mActivity.getProperties().getExtraKeysStyle(),
+                        String.valueOf(mActivity.getProperties().getInternalPropertyValue(com.termux.shared.termux.settings.properties.TermuxPropertyConstants.KEY_EXTRA_KEYS_STYLE, true)),
                         com.termux.shared.termux.extrakeys.ExtraKeysConstants.CONTROL_CHARS_ALIASES
                     );
                     fKeysView.reload(fInfo, mActivity.getTerminalToolbarDefaultHeight());
