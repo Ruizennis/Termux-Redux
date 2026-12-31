@@ -14,6 +14,7 @@ object ReduxPrefs {
     var extraKeyUseMonet: Boolean = true
     var extraKeyActiveColor: Int = 0xFF22D3EE.toInt()
     var extraKeyBgOnly: Boolean = false
+    var showFRow: Boolean = false
     var highlightLinks: Boolean = true
     var linkColorHex: String = "#64B5F6"
     var disableAllLogs: Boolean = false
@@ -47,6 +48,7 @@ object ReduxPrefs {
         extraKeyUseMonet = p.getBoolean("extra_key_use_monet", true)
         extraKeyActiveColor = p.getInt("extra_key_active_color", 0xFF22D3EE.toInt())
         extraKeyBgOnly = p.getBoolean("extra_key_bg_only", false)
+        showFRow = p.getBoolean("show_f_row", false)
         com.termux.shared.termux.extrakeys.ExtraKeysView.sActiveBgOnly = extraKeyBgOnly
         com.termux.shared.termux.extrakeys.ExtraKeysView.sActiveTextColorOverride =
             if (extraKeyUseMonet && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {

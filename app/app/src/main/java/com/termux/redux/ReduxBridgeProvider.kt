@@ -77,8 +77,13 @@ class ReduxBridgeProvider : ContentProvider() {
         val raw = extras?.getString("target")?.trim().orEmpty()
         if (raw.isEmpty()) return fail("Missing target")
         val forcedMime = extras?.getString("mime")?.trim().orEmpty()
-        if (raw.startsWith("http://") || raw.startsWith("https://") || raw.contains("://")) {
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse(raw)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (raw.contains("://")) {
+            val uri = Uri.parse(raw)
+            val scheme = uri.scheme?.lowercase().orEmpty()
+            if (scheme !in setOf("http", "https", "mailto", "tel", "geo", "sms", "market")) {
+                return fail("Blocked URI scheme: $scheme")
+            }
+            val i = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
             return ok()
         }

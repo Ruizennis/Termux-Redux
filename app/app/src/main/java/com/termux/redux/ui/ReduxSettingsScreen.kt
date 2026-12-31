@@ -70,6 +70,7 @@ fun ReduxSettingsScreen(
     var extraKeyUseMonet by remember { mutableStateOf(ReduxPrefs.extraKeyUseMonet) }
     var extraKeyActiveColor by remember { mutableStateOf(ReduxPrefs.extraKeyActiveColor) }
     var extraKeyBgOnly by remember { mutableStateOf(ReduxPrefs.extraKeyBgOnly) }
+    var showFRow by remember { mutableStateOf(ReduxPrefs.showFRow) }
 
     var bgWallpaperMode by remember { mutableStateOf(ReduxPrefs.bgWallpaperMode) }
     var bgImagePath by remember { mutableStateOf(ReduxPrefs.bgImagePath) }
@@ -544,6 +545,20 @@ fun ReduxSettingsScreen(
                         Text("Reset font")
                     }
                 }
+            }
+
+            ReduxCard(title = "Extra Keys Bar") {
+                SwitchRow(
+                    icon = Icons.Rounded.Keyboard,
+                    title = "Show F1–F12 rows",
+                    subtitle = "Adds F1–F6 and F7–F12 rows to the extra keys bar",
+                    checked = showFRow,
+                    onCheckedChange = {
+                        showFRow = it
+                        ReduxPrefs.save(context) { putBoolean("show_f_row", it) }
+                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                    },
+                )
             }
 
             ReduxLogsCard()
