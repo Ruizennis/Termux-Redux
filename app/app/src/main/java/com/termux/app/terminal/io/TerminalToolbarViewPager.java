@@ -20,31 +20,43 @@ import com.termux.terminal.TerminalSession;
 
 public class TerminalToolbarViewPager {
 
-    public static boolean hasFRowPage() {
-        return ReduxPrefs.INSTANCE.getShowFRow();
-    }
-
-    public static int getDefaultPage() {
-        return hasFRowPage() ? 1 : 0;
-    }
-
-    public static int getTextInputPage() {
-        return hasFRowPage() ? 2 : 1;
-    }
-
     public static class PageAdapter extends PagerAdapter {
 
         final TermuxActivity mActivity;
         String mSavedTextInput;
+        private boolean mShowFRow;
 
         public PageAdapter(TermuxActivity activity, String savedTextInput) {
             this.mActivity = activity;
             this.mSavedTextInput = savedTextInput;
+            this.mShowFRow = ReduxPrefs.INSTANCE.getShowFRow();
+        }
+
+        public boolean hasFRowPage() {
+            return mShowFRow;
+        }
+
+        public int getDefaultPage() {
+            return mShowFRow ? 1 : 0;
+        }
+
+        public int getTextInputPage() {
+            return mShowFRow ? 2 : 1;
+        }
+
+        public boolean syncFRowSetting() {
+            boolean latest = ReduxPrefs.INSTANCE.getShowFRow();
+            if (latest != mShowFRow) {
+                mShowFRow = latest;
+                notifyDataSetChanged();
+                return true;
+            }
+            return false;
         }
 
         @Override
         public int getCount() {
-            return hasFRowPage() ? 3 : 2;
+            return mShowFRow ? 3 : 2;
         }
 
         @Override
@@ -62,14 +74,14 @@ public class TerminalToolbarViewPager {
         public Object instantiateItem(@NonNull ViewGroup collection, int position) {
             LayoutInflater inflater = LayoutInflater.from(mActivity);
             View layout;
-            if (hasFRowPage() && position == 0) {
+            if (mShowFRow && position == 0) {
                 layout = inflater.inflate(R.layout.view_terminal_toolbar_extra_keys, collection, false);
                 ExtraKeysView fKeysView = (ExtraKeysView) layout;
                 fKeysView.setExtraKeysViewClient(mActivity.getTermuxTerminalExtraKeys());
                 fKeysView.setButtonTextAllCaps(mActivity.getProperties().shouldExtraKeysTextBeAllCaps());
                 try {
                     ExtraKeysInfo fInfo = new ExtraKeysInfo(
-                        "[[\"F1\",\"F2\",\"F3\",\"F4\",\"F5\",\"F6\"],[\"F7\",\"F8\",\"F9\",\"F10\",\"F11\",\"F12\"]]",
+                        "[[" + '"' + "F1" + '"' + "," + '"' + "F2" + '"' + "," + '"' + "F3" + '"' + "," + '"' + "F4" + '"' + "," + '"' + "F5" + '"' + "," + '"' + "F6" + '"' + "],[" + '"' + "F7" + '"' + "," + '"' + "F8" + '"' + "," + '"' + "F9" + '"' + "," + '"' + "F10" + '"' + "," + '"' + "F11" + '"' + "," + '"' + "F12" + '"' + "]]",
                         String.valueOf(mActivity.getProperties().getInternalPropertyValue(TermuxPropertyConstants.KEY_EXTRA_KEYS_STYLE, true)),
                         ExtraKeysConstants.CONTROL_CHARS_ALIASES
                     );
@@ -136,7 +148,11 @@ public class TerminalToolbarViewPager {
 
         @Override
         public void onPageSelected(int position) {
-            if (position != getTextInputPage()) {
+            PagerAdapter adapter = mTerminalToolbarViewPager.getAdapter();
+            int textPos = (adapter instanceof PageAdapter)
+                ? ((PageAdapter) adapter).getTextInputPage()
+                : 1;
+            if (position != textPos) {
                 mActivity.getTerminalView().requestFocus();
             } else {
                 final EditText editText = mTerminalToolbarViewPager.findViewById(R.id.terminal_toolbar_text_input);

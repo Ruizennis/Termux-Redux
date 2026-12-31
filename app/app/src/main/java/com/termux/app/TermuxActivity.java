@@ -308,6 +308,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     @Override
     public void onResume() {
         super.onResume();
+        syncTerminalToolbarFRowPage(false);
         ReduxAppearanceHelper.apply(this);
 
         Logger.logVerbose(LOG_TAG, "onResume");
@@ -540,7 +541,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this, savedTextInput));
         terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this, terminalToolbarViewPager));
-        terminalToolbarViewPager.setCurrentItem(TerminalToolbarViewPager.getDefaultPage(), false);
+        terminalToolbarViewPager.setCurrentItem(((TerminalToolbarViewPager.PageAdapter) terminalToolbarViewPager.getAdapter()).getDefaultPage(), false);
     }
 
     private void setTerminalToolbarHeight() {
@@ -879,12 +880,37 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
         return mTerminalToolbarDefaultHeight;
     }
 
+    private TerminalToolbarViewPager.PageAdapter getTerminalToolbarPageAdapter() {
+        ViewPager vp = getTerminalToolbarViewPager();
+        if (vp != null && vp.getAdapter() instanceof TerminalToolbarViewPager.PageAdapter) {
+            return (TerminalToolbarViewPager.PageAdapter) vp.getAdapter();
+        }
+        return null;
+    }
+
+    private void syncTerminalToolbarFRowPage(boolean forceReload) {
+        ViewPager vp = getTerminalToolbarViewPager();
+        TerminalToolbarViewPager.PageAdapter adapter = getTerminalToolbarPageAdapter();
+        if (vp == null || adapter == null) return;
+        boolean changed = adapter.syncFRowSetting();
+        if (changed) {
+            vp.setCurrentItem(adapter.getDefaultPage(), false);
+        } else if (forceReload) {
+            adapter.notifyDataSetChanged();
+            vp.setCurrentItem(adapter.getDefaultPage(), false);
+        }
+    }
+
     public boolean isTerminalViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() != TerminalToolbarViewPager.getTextInputPage();
+        TerminalToolbarViewPager.PageAdapter adapter = getTerminalToolbarPageAdapter();
+        int textPos = adapter != null ? adapter.getTextInputPage() : 1;
+        return getTerminalToolbarViewPager().getCurrentItem() != textPos;
     }
 
     public boolean isTerminalToolbarTextInputViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == TerminalToolbarViewPager.getTextInputPage();
+        TerminalToolbarViewPager.PageAdapter adapter = getTerminalToolbarPageAdapter();
+        int textPos = adapter != null ? adapter.getTextInputPage() : 1;
+        return getTerminalToolbarViewPager().getCurrentItem() == textPos;
     }
 
 
@@ -1007,11 +1033,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
                 mExtraKeysView.reload(mTermuxTerminalExtraKeys.getExtraKeysInfo(), mTerminalToolbarDefaultHeight);
             }
 
-            final ViewPager toolbarPager = getTerminalToolbarViewPager();
-            if (toolbarPager != null && toolbarPager.getAdapter() != null) {
-                toolbarPager.getAdapter().notifyDataSetChanged();
-                toolbarPager.setCurrentItem(TerminalToolbarViewPager.getDefaultPage(), false);
-            }
+            syncTerminalToolbarFRowPage(true);
 
             // Update NightMode.APP_NIGHT_MODE
             TermuxThemeUtils.setAppNightMode(mProperties.getNightMode());
