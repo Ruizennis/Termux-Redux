@@ -1005,6 +1005,11 @@ public final class TerminalView extends View {
             return true;
 
         TerminalEmulator term = mTermSession.getEmulator();
+        String kittyCode = term.getKittyKeyboard().encodeKey(term.isAlternateBufferActive(), keyCode, keyMod);
+        if (kittyCode != null) {
+            mTermSession.write(kittyCode);
+            return true;
+        }
         String code = KeyHandler.getCode(keyCode, keyMod, term.isCursorKeysApplicationMode(), term.isKeypadApplicationMode());
         if (code == null) return false;
         mTermSession.write(code);

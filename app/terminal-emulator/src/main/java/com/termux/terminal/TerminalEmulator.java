@@ -108,6 +108,8 @@ public final class TerminalEmulator {
     private static final int ESC_OSC__ESC = 11;
     /** Escape processing: ESC [ > */
     private static final int ESC_CSI_BIGGERTHAN = 12;
+    private static final int ESC_CSI_SMALLERTHAN = 24;
+    private static final int ESC_CSI_EQUALS = 25;
     /**
      * Escape procession: `ESC P` for Device Control String (DCS)
      * <p>
@@ -245,6 +247,9 @@ public final class TerminalEmulator {
 
     /** The normal screen buffer. Stores the characters that appear on the screen of the emulated terminal. */
     private final TerminalBuffer mMainBuffer;
+    private final KittyKeyboardHandler mKittyKeyboard = new KittyKeyboardHandler();
+    public KittyKeyboardHandler getKittyKeyboard() { return mKittyKeyboard; }
+    public boolean isAlternateBufferActive() { return mScreen == mAltBuffer; }
     /**
      * The alternate screen buffer, exactly as large as the display and contains no additional saved lines (so that when
      * the alternate screen buffer is active, you cannot scroll back to view saved lines).
@@ -914,6 +919,12 @@ public final class TerminalEmulator {
                         break;
                     case ESC_CSI_BIGGERTHAN:
                         doCsiBiggerThan(b);
+                        break;
+                    case ESC_CSI_SMALLERTHAN:
+                        doCsiSmallerThan(b);
+                        break;
+                    case ESC_CSI_EQUALS:
+                        doCsiEquals(b);
                         break;
                     case ESC_CSI_DOLLAR:
                         boolean originMode = isDecsetInternalBitSet(DECSET_BIT_ORIGIN_MODE);
@@ -1717,6 +1728,9 @@ public final class TerminalEmulator {
     /** Process byte while in the {@link #ESC_CSI_QUESTIONMARK} escape state. */
     private void doCsiQuestionMark(int b) {
         switch (b) {
+            case 'u':
+                mSession.write(mKittyKeyboard.queryResponse(mScreen == mAltBuffer));
+                break;
             case 'J': // Selective erase in display (DECSED) - http://www.vt100.net/docs/vt510-rm/DECSED.
             case 'K': // Selective erase in line (DECSEL) - http://vt100.net/docs/vt510-rm/DECSEL.
                 mAboutToAutoWrap = false;
@@ -1902,8 +1916,29 @@ public final class TerminalEmulator {
         }
     }
 
+    private void doCsiSmallerThan(int b) {
+        if (b == 'u') {
+            mKittyKeyboard.pop(mScreen == mAltBuffer, getArg0(1));
+        } else if (b == ';' || (b >= '0' && b <= '9')) {
+            parseArg(b);
+            continueSequence(ESC_CSI_SMALLERTHAN);
+        }
+    }
+
+    private void doCsiEquals(int b) {
+        if (b == 'u') {
+            mKittyKeyboard.set(mScreen == mAltBuffer, getArg0(0), getArg1(1));
+        } else if (b == ';' || (b >= '0' && b <= '9')) {
+            parseArg(b);
+            continueSequence(ESC_CSI_EQUALS);
+        }
+    }
+
     private void doCsiBiggerThan(int b) {
         switch (b) {
+            case 'u':
+                mKittyKeyboard.push(mScreen == mAltBuffer, getArg0(0));
+                break;
             case 'c': // "${CSI}>c" or "${CSI}>c". Secondary Device Attributes (DA2).
                 // Originally this was used for the terminal to respond with "identification code, firmware version level,
                 // and hardware options" (http://vt100.net/docs/vt510-rm/DA2), with the first "41" meaning the VT420
@@ -2322,6 +2357,12 @@ public final class TerminalEmulator {
                 break;
             case '>': // "Esc [ >" -- start of a private parameter byte
                 continueSequence(ESC_CSI_BIGGERTHAN);
+                break;
+            case '<':
+                continueSequence(ESC_CSI_SMALLERTHAN);
+                break;
+            case '=':
+                continueSequence(ESC_CSI_EQUALS);
                 break;
             case '<': // "Esc [ <" -- start of a private parameter byte
             case '=': // "Esc [ =" -- start of a private parameter byte
@@ -3542,6 +3583,7 @@ public final class TerminalEmulator {
 
     /** Reset terminal state so user can interact with it regardless of present state. */
     public void reset() {
+        mKittyKeyboard.reset();
         setCursorStyle();
         mArgIndex = 0;
         mContinueSequence = false;

@@ -26,9 +26,13 @@ public class TerminalToolbarViewPager {
             this.mSavedTextInput = savedTextInput;
         }
 
+        private boolean hasFRowPage() {
+            return com.termux.redux.ReduxPrefs.INSTANCE.getShowFRow();
+        }
+
         @Override
         public int getCount() {
-            return 2;
+            return hasFRowPage() ? 3 : 2;
         }
 
         @Override
@@ -55,6 +59,20 @@ public class TerminalToolbarViewPager {
                     FullScreenWorkAround.apply(mActivity);
                 }
 
+            } else if (hasFRowPage() && position == 1) {
+                layout = inflater.inflate(R.layout.view_terminal_toolbar_extra_keys, collection, false);
+                ExtraKeysView fKeysView = (ExtraKeysView) layout;
+                fKeysView.setExtraKeysViewClient(mActivity.getTermuxTerminalExtraKeys());
+                fKeysView.setButtonTextAllCaps(mActivity.getProperties().shouldExtraKeysTextBeAllCaps());
+                try {
+                    com.termux.shared.termux.extrakeys.ExtraKeysInfo fInfo = new com.termux.shared.termux.extrakeys.ExtraKeysInfo(
+                        "[[\"F1\",\"F2\",\"F3\",\"F4\",\"F5\",\"F6\"],[\"F7\",\"F8\",\"F9\",\"F10\",\"F11\",\"F12\"]]",
+                        mActivity.getProperties().getExtraKeysStyle(),
+                        com.termux.shared.termux.extrakeys.ExtraKeysConstants.CONTROL_CHARS_ALIASES
+                    );
+                    fKeysView.reload(fInfo, mActivity.getTerminalToolbarDefaultHeight());
+                } catch (Exception ignored) {
+                }
             } else {
                 layout = inflater.inflate(R.layout.view_terminal_toolbar_text_input, collection, false);
                 final EditText editText = layout.findViewById(R.id.terminal_toolbar_text_input);
@@ -104,7 +122,8 @@ public class TerminalToolbarViewPager {
 
         @Override
         public void onPageSelected(int position) {
-            if (position == 0) {
+            int textPos = com.termux.redux.ReduxPrefs.INSTANCE.getShowFRow() ? 2 : 1;
+            if (position != textPos) {
                 mActivity.getTerminalView().requestFocus();
             } else {
                 final EditText editText = mTerminalToolbarViewPager.findViewById(R.id.terminal_toolbar_text_input);

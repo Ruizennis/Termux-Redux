@@ -550,8 +550,8 @@ fun ReduxSettingsScreen(
             ReduxCard(title = "Extra Keys Bar") {
                 SwitchRow(
                     icon = Icons.Rounded.Keyboard,
-                    title = "Show F1–F12 rows",
-                    subtitle = "Adds F1–F6 and F7–F12 rows to the extra keys bar",
+                    title = "Swipeable F1–F12 bar",
+                    subtitle = "Swipe the extra keys bar to access F1–F6 and F7–F12",
                     checked = showFRow,
                     onCheckedChange = {
                         showFRow = it

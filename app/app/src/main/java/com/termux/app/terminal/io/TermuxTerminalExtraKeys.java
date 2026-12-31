@@ -62,13 +62,6 @@ public class TermuxTerminalExtraKeys extends TerminalExtraKeys {
                 extraKeysStyle = TermuxPropertyConstants.DEFAULT_IVALUE_EXTRA_KEYS_STYLE;
             }
 
-            if (com.termux.redux.ReduxPrefs.INSTANCE.getShowFRow()) {
-                org.json.JSONArray rows = new org.json.JSONArray(extrakeys);
-                rows.put(new org.json.JSONArray(new String[]{"F1", "F2", "F3", "F4", "F5", "F6"}));
-                rows.put(new org.json.JSONArray(new String[]{"F7", "F8", "F9", "F10", "F11", "F12"}));
-                extrakeys = rows.toString();
-            }
-
             mExtraKeysInfo = new ExtraKeysInfo(extrakeys, extraKeysStyle, ExtraKeysConstants.CONTROL_CHARS_ALIASES);
         } catch (JSONException e) {
             Logger.showToast(mActivity, "Could not load and set the \"" + TermuxPropertyConstants.KEY_EXTRA_KEYS + "\" property from the properties file: " + e.toString(), true);
