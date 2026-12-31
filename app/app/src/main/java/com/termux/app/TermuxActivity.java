@@ -540,6 +540,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
 
         terminalToolbarViewPager.setAdapter(new TerminalToolbarViewPager.PageAdapter(this, savedTextInput));
         terminalToolbarViewPager.addOnPageChangeListener(new TerminalToolbarViewPager.OnPageChangeListener(this, terminalToolbarViewPager));
+        terminalToolbarViewPager.setCurrentItem(TerminalToolbarViewPager.getDefaultPage(), false);
     }
 
     private void setTerminalToolbarHeight() {
@@ -879,11 +880,11 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
     }
 
     public boolean isTerminalViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == 0;
+        return getTerminalToolbarViewPager().getCurrentItem() != TerminalToolbarViewPager.getTextInputPage();
     }
 
     public boolean isTerminalToolbarTextInputViewSelected() {
-        return getTerminalToolbarViewPager().getCurrentItem() == 1;
+        return getTerminalToolbarViewPager().getCurrentItem() == TerminalToolbarViewPager.getTextInputPage();
     }
 
 
@@ -1004,6 +1005,12 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             if (mExtraKeysView != null) {
                 mExtraKeysView.setButtonTextAllCaps(mProperties.shouldExtraKeysTextBeAllCaps());
                 mExtraKeysView.reload(mTermuxTerminalExtraKeys.getExtraKeysInfo(), mTerminalToolbarDefaultHeight);
+            }
+
+            final ViewPager toolbarPager = getTerminalToolbarViewPager();
+            if (toolbarPager != null && toolbarPager.getAdapter() != null) {
+                toolbarPager.getAdapter().notifyDataSetChanged();
+                toolbarPager.setCurrentItem(TerminalToolbarViewPager.getDefaultPage(), false);
             }
 
             // Update NightMode.APP_NIGHT_MODE
