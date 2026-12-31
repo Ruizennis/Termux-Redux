@@ -69,7 +69,7 @@ public class TerminalToolbarViewPager {
                 fKeysView.setButtonTextAllCaps(mActivity.getProperties().shouldExtraKeysTextBeAllCaps());
                 try {
                     ExtraKeysInfo fInfo = new ExtraKeysInfo(
-                        "[["F1","F2","F3","F4","F5","F6"],["F7","F8","F9","F10","F11","F12"]]",
+                        "[[\"F1\",\"F2\",\"F3\",\"F4\",\"F5\",\"F6\"],[\"F7\",\"F8\",\"F9\",\"F10\",\"F11\",\"F12\"]]",
                         String.valueOf(mActivity.getProperties().getInternalPropertyValue(TermuxPropertyConstants.KEY_EXTRA_KEYS_STYLE, true)),
                         ExtraKeysConstants.CONTROL_CHARS_ALIASES
                     );
