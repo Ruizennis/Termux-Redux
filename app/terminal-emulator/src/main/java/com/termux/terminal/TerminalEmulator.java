@@ -249,7 +249,6 @@ public final class TerminalEmulator {
     private final TerminalBuffer mMainBuffer;
     private final KittyKeyboardHandler mKittyKeyboard = new KittyKeyboardHandler();
     public KittyKeyboardHandler getKittyKeyboard() { return mKittyKeyboard; }
-    public boolean isAlternateBufferActive() { return mScreen == mAltBuffer; }
     /**
      * The alternate screen buffer, exactly as large as the display and contains no additional saved lines (so that when
      * the alternate screen buffer is active, you cannot scroll back to view saved lines).
@@ -2364,8 +2363,6 @@ public final class TerminalEmulator {
             case '=':
                 continueSequence(ESC_CSI_EQUALS);
                 break;
-            case '<': // "Esc [ <" -- start of a private parameter byte
-            case '=': // "Esc [ =" -- start of a private parameter byte
                 continueSequence(ESC_CSI_UNSUPPORTED_PARAMETER_BYTE);
                 break;
             case '`': // Horizontal position absolute (HPA - http://www.vt100.net/docs/vt510-rm/HPA).
