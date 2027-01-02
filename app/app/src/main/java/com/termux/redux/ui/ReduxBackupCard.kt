@@ -88,7 +88,7 @@ fun ReduxBackupCard() {
             fontWeight = FontWeight.SemiBold,
         )
         BackupCheckRow("Home directory (~)", "Excludes caches & old backups", includeHome, !exporting) { includeHome = it }
-        BackupCheckRow("Package list", "Writes ~/.redux/tmp/pkg-list.txt from dpkg status", includePkgList, !exporting) { includePkgList = it }
+        BackupCheckRow("Package list", "Includes .redux/tmp/pkg-list.txt from dpkg status", includePkgList, !exporting) { includePkgList = it }
         BackupCheckRow("APT & Termux configs", "usr/etc/apt and usr/etc/termux", includeConfigs, !exporting) { includeConfigs = it }
         BackupCheckRow("Prefix binaries", "usr/bin and usr/local (larger archive)", includePrefixBins, !exporting) { includePrefixBins = it }
 
@@ -184,9 +184,7 @@ private suspend fun exportTarGz(
                 }
                 if (installed && !curPkg.isNullOrEmpty()) pkgs.add(curPkg!!)
                 val text = pkgs.joinToString("\n") + if (pkgs.isNotEmpty()) "\n" else ""
-                val bytes = text.toByteArray(Charsets.UTF_8)
-                runCatching { File(homeDir, ".redux/tmp/pkg-list.txt").apply { parentFile?.mkdirs() }.writeBytes(bytes) }
-                bytes
+                text.toByteArray(Charsets.UTF_8)
             } else null
         } else null
 
@@ -196,7 +194,7 @@ private suspend fun exportTarGz(
         outStream.use { raw ->
             GZIPOutputStream(BufferedOutputStream(raw, 262144)).use { tar ->
                 if (pkgListBytes != null) {
-                    writeTarBytes(tar, "home/.redux/tmp/pkg-list.txt", pkgListBytes, 0b110_100_100)
+                    writeTarBytes(tar, ".redux/tmp/pkg-list.txt", pkgListBytes, 0b110_100_100)
                     count++
                 }
 

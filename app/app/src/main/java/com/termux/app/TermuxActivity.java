@@ -404,6 +404,7 @@ public final class TermuxActivity extends AppCompatActivity implements ServiceCo
             if (mIsVisible) {
                 TermuxInstaller.setupBootstrapIfNeeded(TermuxActivity.this, () -> {
                     com.termux.redux.ReduxDebPatcher.INSTANCE.applyStagedEtc(TermuxActivity.this);
+                    com.termux.redux.ReduxDebPatcher.INSTANCE.cleanupStaleTemp(TermuxActivity.this);
                     com.termux.redux.ReduxDebPatcher.INSTANCE.ensureAptHook(TermuxActivity.this);
                     com.termux.redux.ReduxBridgeInstaller.INSTANCE.install(TermuxActivity.this);
                     com.termux.redux.ReduxTestSuiteInstaller.INSTANCE.installIfTestBuild(TermuxActivity.this);

@@ -136,6 +136,8 @@ fun ReduxSettingsScreen(
     var hideStatusBar by remember { mutableStateOf(ReduxPrefs.hideStatusBar) }
     var hideNavBar by remember { mutableStateOf(ReduxPrefs.hideNavBar) }
     var doubleBackToExit by remember { mutableStateOf(ReduxPrefs.doubleBackToExit) }
+    var apkInstallerMode by remember { mutableStateOf(ReduxPrefs.apkInstallerMode) }
+    var apkInstallerPackage by remember { mutableStateOf(ReduxPrefs.apkInstallerPackage) }
     var githubRepo by remember { mutableStateOf(ReduxPrefs.githubRepo) }
     var githubPat by remember { mutableStateOf(ReduxPrefs.githubPat) }
     var updateStatus by remember { mutableStateOf("Checks latest GitHub Release on main") }
@@ -191,10 +193,12 @@ fun ReduxSettingsScreen(
 
     var page by remember { mutableStateOf("home") }
     val scrollState = rememberScrollState()
-    BackHandler(enabled = page != "home") { page = "home" }
+    BackHandler(enabled = page != "home") {
+        page = if (page == "logs") "debugging" else "home"
+    }
 
     if (page == "logs") {
-        ReduxLogsScreen(onBack = { page = "home" })
+        ReduxLogsScreen(onBack = { page = "debugging" })
         return
     }
 
@@ -245,7 +249,7 @@ fun ReduxSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, icon, background & key color", isFirst = true) { page = "appearance" }
                         ChromeSettingsRow(Icons.Rounded.Speed, "Mirrors", "Repository & speed test") { page = "mirrors" }
-                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font & logs", isLast = true) { page = "terminal" }
+                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font & keyboard", isLast = true) { page = "terminal" }
                     }
                     Text("Advanced", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
                     Surface(
@@ -276,7 +280,7 @@ fun ReduxSettingsScreen(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 ChromeSettingsRow(Icons.Rounded.Build, "Shizuku & rish", "Install rish & fix Phantom Process Killer") { page = "shizuku" }
-                                ChromeSettingsRow(Icons.Rounded.BugReport, "Debugging", "Logcat level, key logging & crash alerts") { page = "debugging" }
+                                ChromeSettingsRow(Icons.Rounded.BugReport, "Debugging", "Logs, logcat level, key logging & crash alerts") { page = "debugging" }
                             }
                         }
                         ChromeSettingsRow(Icons.Rounded.Info, "About & Credits", "Termux Redux & upstream Termux", isLast = true) { page = "about" }
@@ -821,7 +825,67 @@ fun ReduxSettingsScreen(
                 )
             }
 
-            ReduxLogsCard(onOpenLogsScreen = { page = "logs" })
+            ReduxCard(
+                title = "APK Installer (redux-open)",
+                onRevert = {
+                    apkInstallerMode = "default"
+                    apkInstallerPackage = ""
+                    ReduxPrefs.save(context) {
+                        putString("apk_installer_mode", "default")
+                        putString("apk_installer_package", "")
+                    }
+                },
+            ) {
+                Text(
+                    "Choose how APKs are installed when opened with redux-open.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    listOf(
+                        "default" to "Default",
+                        "shizuku" to "Shizuku",
+                        "custom" to "Custom app",
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = apkInstallerMode == key,
+                            onClick = {
+                                apkInstallerMode = key
+                                ReduxPrefs.save(context) { putString("apk_installer_mode", key) }
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = apkInstallerMode == "custom",
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    OutlinedTextField(
+                        value = apkInstallerPackage,
+                        onValueChange = {
+                            apkInstallerPackage = it
+                            ReduxPrefs.save(context) { putString("apk_installer_package", it.trim()) }
+                        },
+                        label = { Text("Package name") },
+                        placeholder = { Text("e.g. com.rosan.installer.x") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                }
+                if (apkInstallerMode == "shizuku") {
+                    Text(
+                        "Streams APK bytes to pm install via rish. Requires Shizuku & rish to be set up under Expert mode.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
                 }
                 "updates" -> {
             ReduxCard(
@@ -970,6 +1034,7 @@ fun ReduxSettingsScreen(
                     },
                 )
             }
+            ReduxLogsCard(onOpenLogsScreen = { page = "logs" })
                 }
             }
             Spacer(Modifier.height(16.dp))

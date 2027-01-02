@@ -53,6 +53,8 @@ object ReduxPrefs {
     var hideNavBar: Boolean = false
     var doubleBackToExit: Boolean = false
     var setupCompleted: Boolean = false
+    var apkInstallerMode: String = "default"
+    var apkInstallerPackage: String = ""
 
     fun load(context: Context) {
         val p = prefs(context)
@@ -100,6 +102,8 @@ object ReduxPrefs {
         hideNavBar = p.getBoolean("hide_nav_bar", false)
         doubleBackToExit = p.getBoolean("double_back_to_exit", false)
         setupCompleted = p.getBoolean("setup_completed", false)
+        apkInstallerMode = p.getString("apk_installer_mode", "default") ?: "default"
+        apkInstallerPackage = p.getString("apk_installer_package", "") ?: ""
     }
 
     fun save(context: Context, edit: SharedPreferences.Editor.() -> Unit) {

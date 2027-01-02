@@ -1,5 +1,6 @@
 package com.termux.redux.ui
 
+import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -23,9 +24,26 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.zip.ZipFile
+
+private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
 
 private fun defaultShizukuSourceDir(): String =
-    File(TermuxConstants.TERMUX_HOME_DIR_PATH, "changing").absolutePath
+    File(TermuxConstants.TERMUX_FILES_DIR_PATH, ".redux/tmp/shizuku").absolutePath
+
+private fun extractRishFromInstalledShizuku(context: Context): Pair<String, ByteArray>? {
+    val appInfo = runCatching {
+        context.packageManager.getApplicationInfo(SHIZUKU_PACKAGE, 0)
+    }.getOrNull() ?: return null
+    val apkPath = appInfo.sourceDir ?: return null
+    return ZipFile(apkPath).use { zip ->
+        val rishEntry = zip.getEntry("assets/rish") ?: return null
+        val dexEntry = zip.getEntry("assets/rish_shizuku.dex") ?: return null
+        val rishText = zip.getInputStream(rishEntry).bufferedReader().use { it.readText() }
+        val dexBytes = zip.getInputStream(dexEntry).use { it.readBytes() }
+        rishText to dexBytes
+    }
+}
 
 private fun resolveTreeUriToPath(uri: Uri): String? {
     val docId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return null
@@ -75,30 +93,16 @@ fun ReduxShizukuCard() {
 
     ReduxCard(
         title = "Shizuku & rish",
-        onRevert = {
-            sourceDir = defaultShizukuSourceDir()
-            scope.launch(Dispatchers.IO) {
-                val rish = rishBinFile()
-                val dex = rishDexFile()
-                if (rish.exists()) rish.delete()
-                if (dex.exists()) dex.delete()
-                withContext(Dispatchers.Main) {
-                    rishInstalled = false
-                    status = "Removed rish and rish_shizuku.dex; reset source folder"
-                    Toast.makeText(context, "Shizuku files reverted", Toast.LENGTH_SHORT).show()
-                }
-            }
-        },
     ) {
         Text(
-            "Install Shizuku's rish helper into \$PREFIX/bin with PKG replaced by ${context.packageName}.",
+            "Install Shizuku's rish helper into \$PREFIX/bin with PKG replaced by ${context.packageName}. Automatically extracts from the installed Shizuku app if files aren't in the source folder.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        // Step 1: Source folder
+        // Step 1: Source folder (optional fallback)
         Text(
-            "1. Source folder",
+            "1. Source folder (optional)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Medium,
         )
@@ -147,21 +151,34 @@ fun ReduxShizukuCard() {
                                 val srcDir = File(dirPath)
                                 val srcRish = File(srcDir, "rish")
                                 val srcDex = File(srcDir, "rish_shizuku.dex")
-                                if (!srcRish.exists()) error("Missing rish in $dirPath")
-                                if (!srcDex.exists()) error("Missing rish_shizuku.dex in $dirPath")
-
                                 val binDir = File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin").apply { mkdirs() }
                                 val dstRish = rishBinFile()
                                 val dstDex = rishDexFile()
 
-                                val patched = srcRish.readText().replace("PKG", pkg)
-                                dstRish.writeText(patched)
-                                srcDex.copyTo(dstDex, overwrite = true)
+                                val sourceLabel = if (srcRish.exists() && srcDex.exists()) {
+                                    dstRish.writeText(srcRish.readText().replace("PKG", pkg))
+                                    srcDex.copyTo(dstDex, overwrite = true)
+                                    // Clear default tmp dir after installing from it
+                                    if (srcDir.canonicalPath == File(defaultShizukuSourceDir()).canonicalPath) {
+                                        runCatching { srcDir.deleteRecursively() }
+                                        runCatching {
+                                            val tmp = srcDir.parentFile
+                                            if (tmp != null && tmp.exists() && tmp.list()?.isEmpty() == true) tmp.delete()
+                                        }
+                                    }
+                                    dirPath
+                                } else {
+                                    val extracted = extractRishFromInstalledShizuku(context)
+                                        ?: error("Shizuku app not installed and rish/rish_shizuku.dex not found in $dirPath")
+                                    dstRish.writeText(extracted.first.replace("PKG", pkg))
+                                    dstDex.writeBytes(extracted.second)
+                                    "Shizuku app ($SHIZUKU_PACKAGE)"
+                                }
 
                                 ProcessBuilder("chmod", "700", dstRish.absolutePath).start().waitFor()
                                 ProcessBuilder("chmod", "400", dstDex.absolutePath).start().waitFor()
 
-                                "Installed to ${binDir.absolutePath} (PKG -> $pkg)"
+                                "Installed to ${binDir.absolutePath} from $sourceLabel (PKG -> $pkg)"
                             }
                         }
                         busy = false

@@ -90,23 +90,64 @@ class ReduxBridgeProvider : ContentProvider() {
         val file = resolveFile(raw, extras?.getString("cwd"))
         if (!file.exists()) return fail("File not found: ${file.absolutePath}")
         val isApk = file.extension.equals("apk", true) || forcedMime == "application/vnd.android.package-archive"
-        if (isApk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
-            val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { ctx.startActivity(settings) }
-            return fail("Enable 'Install unknown apps' for Redux, then retry.")
+        if (isApk) {
+            ReduxPrefs.load(ctx)
+            val mode = ReduxPrefs.apkInstallerMode
+            if (mode == "shizuku") {
+                return installApkViaShizuku(file)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !ctx.packageManager.canRequestPackageInstalls()) {
+                val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { ctx.startActivity(settings) }
+                return fail("Enable 'Install unknown apps' for Redux, then retry.")
+            }
+            val uri = shareableUri(ctx, file)
+            val i = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            val customPkg = ReduxPrefs.apkInstallerPackage.trim()
+            if (mode == "custom" && customPkg.isNotEmpty()) {
+                i.setPackage(customPkg)
+                val resolved = ctx.packageManager.resolveActivity(i, 0)
+                if (resolved == null) {
+                    return fail("Package manager '$customPkg' not found or cannot open APKs.")
+                }
+            }
+            ctx.startActivity(i)
+            return ok()
         }
-        val mime = when {
-            forcedMime.isNotEmpty() -> forcedMime
-            isApk -> "application/vnd.android.package-archive"
-            else -> guessMime(file)
-        }
+        val mime = if (forcedMime.isNotEmpty()) forcedMime else guessMime(file)
         val uri = shareableUri(ctx, file)
         val i = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, mime)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         ctx.startActivity(i)
         return ok()
+    }
+
+    private fun installApkViaShizuku(file: File): Bundle {
+        val rish = File(com.termux.shared.termux.TermuxConstants.TERMUX_PREFIX_DIR_PATH, "bin/rish")
+        if (!rish.exists()) {
+            return fail("Shizuku rish is not installed. Set it up in Settings -> Expert mode -> Shizuku & rish.")
+        }
+        return try {
+            val size = file.length()
+            val proc = ProcessBuilder(rish.absolutePath, "-c", "pm install -r -S $size")
+                .redirectErrorStream(true)
+                .start()
+            file.inputStream().use { input ->
+                proc.outputStream.use { output ->
+                    input.copyTo(output)
+                    output.flush()
+                }
+            }
+            val out = proc.inputStream.bufferedReader().readText().trim()
+            val exit = proc.waitFor()
+            if (exit == 0) ok(out) else fail("Shizuku install failed ($exit)${if (out.isNotEmpty()) ": $out" else ""}")
+        } catch (t: Throwable) {
+            fail("Shizuku install error: ${t.message ?: t.javaClass.simpleName}")
+        }
     }
 
     private fun handleShare(ctx: Context, extras: Bundle?): Bundle {
