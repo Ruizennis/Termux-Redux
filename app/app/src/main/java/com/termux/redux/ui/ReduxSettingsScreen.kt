@@ -43,7 +43,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.termux.redux.ReduxPrefs
+import com.termux.shared.logger.Logger
 import com.termux.shared.termux.TermuxConstants
+import com.termux.shared.termux.settings.preferences.TermuxAppSharedPreferences
+import com.termux.shared.termux.settings.preferences.TermuxPreferenceConstants
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -70,6 +73,55 @@ fun ReduxSettingsScreen(
     var extraKeyUseMonet by remember { mutableStateOf(ReduxPrefs.extraKeyUseMonet) }
     var extraKeyActiveColor by remember { mutableStateOf(ReduxPrefs.extraKeyActiveColor) }
     var extraKeyBgOnly by remember { mutableStateOf(ReduxPrefs.extraKeyBgOnly) }
+    var showFRow by remember { mutableStateOf(ReduxPrefs.showFRow) }
+
+    var expertMode by remember { mutableStateOf(ReduxPrefs.expertMode) }
+    var motionBlurEnabled by remember { mutableStateOf(ReduxPrefs.motionBlurEnabled) }
+    var motionBlurStrength by remember { mutableFloatStateOf(ReduxPrefs.motionBlurStrength) }
+    var motionBlurThreshold by remember { mutableFloatStateOf(ReduxPrefs.motionBlurThreshold) }
+
+    var highlightLinks by remember { mutableStateOf(ReduxPrefs.highlightLinks) }
+    var linkColorHex by remember { mutableStateOf(ReduxPrefs.linkColorHex) }
+
+    // Legacy Termux preferences (exact same SharedPreferences store and keys)
+    val termuxPrefs = remember { TermuxAppSharedPreferences.build(context, true) }
+    var softKeyboardEnabled by remember {
+        mutableStateOf(
+            termuxPrefs?.isSoftKeyboardEnabled
+                ?: TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_KEY_SOFT_KEYBOARD_ENABLED
+        )
+    }
+    var softKeyboardOnlyIfNoHardware by remember {
+        mutableStateOf(
+            termuxPrefs?.isSoftKeyboardEnabledOnlyIfNoHardware
+                ?: TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_KEY_SOFT_KEYBOARD_ENABLED_ONLY_IF_NO_HARDWARE
+        )
+    }
+    var terminalMarginAdjustment by remember {
+        mutableStateOf(
+            termuxPrefs?.isTerminalMarginAdjustmentEnabled
+                ?: TermuxPreferenceConstants.TERMUX_APP.DEFAULT_TERMINAL_MARGIN_ADJUSTMENT
+        )
+    }
+    var logLevel by remember { mutableIntStateOf(termuxPrefs?.logLevel ?: Logger.DEFAULT_LOG_LEVEL) }
+    var keyLoggingEnabled by remember {
+        mutableStateOf(
+            termuxPrefs?.isTerminalViewKeyLoggingEnabled
+                ?: TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_TERMINAL_VIEW_KEY_LOGGING_ENABLED
+        )
+    }
+    var pluginErrorNotifications by remember {
+        mutableStateOf(
+            termuxPrefs?.arePluginErrorNotificationsEnabled(false)
+                ?: TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_PLUGIN_ERROR_NOTIFICATIONS_ENABLED
+        )
+    }
+    var crashReportNotifications by remember {
+        mutableStateOf(
+            termuxPrefs?.areCrashReportNotificationsEnabled(false)
+                ?: TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_CRASH_REPORT_NOTIFICATIONS_ENABLED
+        )
+    }
 
     var bgWallpaperMode by remember { mutableStateOf(ReduxPrefs.bgWallpaperMode) }
     var bgImagePath by remember { mutableStateOf(ReduxPrefs.bgImagePath) }
@@ -84,6 +136,8 @@ fun ReduxSettingsScreen(
     var hideStatusBar by remember { mutableStateOf(ReduxPrefs.hideStatusBar) }
     var hideNavBar by remember { mutableStateOf(ReduxPrefs.hideNavBar) }
     var doubleBackToExit by remember { mutableStateOf(ReduxPrefs.doubleBackToExit) }
+    var apkInstallerMode by remember { mutableStateOf(ReduxPrefs.apkInstallerMode) }
+    var apkInstallerPackage by remember { mutableStateOf(ReduxPrefs.apkInstallerPackage) }
     var githubRepo by remember { mutableStateOf(ReduxPrefs.githubRepo) }
     var githubPat by remember { mutableStateOf(ReduxPrefs.githubPat) }
     var updateStatus by remember { mutableStateOf("Checks latest GitHub Release on main") }
@@ -138,13 +192,25 @@ fun ReduxSettingsScreen(
     }
 
     var page by remember { mutableStateOf("home") }
-    BackHandler(enabled = page != "home") { page = "home" }
+    val scrollState = rememberScrollState()
+    BackHandler(enabled = page != "home") {
+        page = if (page == "logs") "debugging" else "home"
+    }
+
+    if (page == "logs") {
+        ReduxLogsScreen(onBack = { page = "debugging" })
+        return
+    }
+
     val pageTitle = when (page) {
         "appearance" -> "Appearance"
         "mirrors" -> "Mirrors"
         "terminal" -> "Terminal"
         "updates" -> "Updates & GitHub"
         "backup" -> "Backup & Setup"
+        "shizuku" -> "Shizuku & rish"
+        "debugging" -> "Debugging"
+        "about" -> "About & Credits"
         else -> "Settings"
     }
     Scaffold(
@@ -167,7 +233,13 @@ fun ReduxSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .scrollMotionBlur(
+                    scrollState = scrollState,
+                    enabled = motionBlurEnabled,
+                    maxBlurDp = motionBlurStrength,
+                    velocityThreshold = motionBlurThreshold,
+                )
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -177,13 +249,40 @@ fun ReduxSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ChromeSettingsRow(Icons.Rounded.Palette, "Appearance", "Theme, icon, background & key color", isFirst = true) { page = "appearance" }
                         ChromeSettingsRow(Icons.Rounded.Speed, "Mirrors", "Repository & speed test") { page = "mirrors" }
-                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font & logs", isLast = true) { page = "terminal" }
+                        ChromeSettingsRow(Icons.Rounded.Terminal, "Terminal", "Styling, font & keyboard", isLast = true) { page = "terminal" }
                     }
                     Text("Advanced", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp, top = 12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                            SwitchRow(
+                                icon = Icons.Rounded.Science,
+                                title = "Expert mode",
+                                subtitle = "Show Shizuku, debugging & power-user options",
+                                checked = expertMode,
+                                onCheckedChange = {
+                                    expertMode = it
+                                    ReduxPrefs.save(context) { putBoolean("expert_mode", it) }
+                                },
+                            )
+                        }
+                    }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         ChromeSettingsRow(Icons.Rounded.SystemUpdate, "Updates & GitHub", "Repo, PAT, release checks", isFirst = true) { page = "updates" }
                         ChromeSettingsRow(Icons.Rounded.Backup, "Backup & Setup", "Create backup, import & setup wizard") { page = "backup" }
-                        ChromeSettingsRow(Icons.Rounded.Tune, "Termux preferences", "Extra keys, keyboard, debugging") { onOpenLegacySection("termux") }
+                        AnimatedVisibility(
+                            visible = expertMode,
+                            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                ChromeSettingsRow(Icons.Rounded.Build, "Shizuku & rish", "Install rish & fix Phantom Process Killer") { page = "shizuku" }
+                                ChromeSettingsRow(Icons.Rounded.BugReport, "Debugging", "Logs, logcat level, key logging & crash alerts") { page = "debugging" }
+                            }
+                        }
                         ChromeSettingsRow(Icons.Rounded.Info, "About & Credits", "Termux Redux & upstream Termux", isLast = true) { page = "about" }
                     }
                 }
@@ -199,7 +298,28 @@ fun ReduxSettingsScreen(
                     }
                 }
                 "appearance" -> {
-            ReduxCard(title = "Display & Material You") {
+            ReduxCard(
+                title = "Display & Material You",
+                onRevert = {
+                    themeMode = "system"
+                    useOled = false
+                    useDynamicColors = true
+                    accentPreset = "teal"
+                    hideStatusBar = false
+                    hideNavBar = false
+                    doubleBackToExit = false
+                    ReduxPrefs.save(context) {
+                        putString("theme_mode", "system")
+                        putBoolean("use_oled", false)
+                        putBoolean("use_dynamic_colors", true)
+                        putString("accent_preset", "teal")
+                        putBoolean("hide_status_bar", false)
+                        putBoolean("hide_nav_bar", false)
+                        putBoolean("double_back_to_exit", false)
+                    }
+                    onThemeChanged("system", true, "teal")
+                },
+            ) {
                 Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("system" to "System", "light" to "Light", "dark" to "Dark").forEach { (key, label) ->
@@ -299,7 +419,57 @@ fun ReduxSettingsScreen(
                 )
             }
 
-            ReduxCard(title = "App Icon") {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                ReduxCard(
+                    title = "Motion Blur",
+                    onRevert = {
+                        motionBlurEnabled = false
+                        motionBlurStrength = 8f
+                        motionBlurThreshold = 1400f
+                        ReduxPrefs.save(context) {
+                            putBoolean("motion_blur_enabled", false)
+                            putFloat("motion_blur_strength", 8f)
+                            putFloat("motion_blur_threshold", 1400f)
+                        }
+                    },
+                ) {
+                    SwitchRow(
+                        icon = Icons.Rounded.BlurOn,
+                        title = "Scroll motion blur",
+                        subtitle = "Apply vertical blur while fast-scrolling settings (Android 12+)",
+                        checked = motionBlurEnabled,
+                        onCheckedChange = {
+                            motionBlurEnabled = it
+                            ReduxPrefs.save(context) { putBoolean("motion_blur_enabled", it) }
+                        },
+                    )
+                    AnimatedVisibility(
+                        visible = motionBlurEnabled,
+                        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            SliderRow("Strength", motionBlurStrength, 2f..20f, "${motionBlurStrength.toInt()} dp") {
+                                motionBlurStrength = it
+                                ReduxPrefs.save(context) { putFloat("motion_blur_strength", it) }
+                            }
+                            SliderRow("Velocity threshold", motionBlurThreshold, 400f..3000f, "${motionBlurThreshold.toInt()} px/s") {
+                                motionBlurThreshold = it
+                                ReduxPrefs.save(context) { putFloat("motion_blur_threshold", it) }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ReduxCard(
+                title = "App Icon",
+                onRevert = {
+                    selectedIcon = "othala"
+                    com.termux.redux.ReduxIconManager.setIcon(context, "othala")
+                    Toast.makeText(context, "Icon reset to default", Toast.LENGTH_SHORT).show()
+                },
+            ) {
                 ActionRow(
                     icon = Icons.Rounded.Apps,
                     title = "Launcher icon",
@@ -311,7 +481,24 @@ fun ReduxSettingsScreen(
 
             // --- Background Card (terminal only) ---
 
-            ReduxCard(title = "Terminal Background") {
+            ReduxCard(
+                title = "Terminal Background",
+                onRevert = {
+                    if (bgImagePath.isNotEmpty()) File(bgImagePath).delete()
+                    bgWallpaperMode = true
+                    bgImagePath = ""
+                    bgOpacity = 0.85f
+                    bgDim = 0.35f
+                    bgBlurDp = 0f
+                    ReduxPrefs.save(context) {
+                        putBoolean("bg_wallpaper_mode", true)
+                        putString("bg_image_path", "")
+                        putFloat("bg_opacity", 0.85f)
+                        putFloat("bg_dim", 0.35f)
+                        putFloat("bg_blur_dp", 0f)
+                    }
+                },
+            ) {
                 SwitchRow(
                     icon = Icons.Rounded.Wallpaper,
                     title = "Translucent wallpaper mode",
@@ -367,7 +554,19 @@ fun ReduxSettingsScreen(
                 }
             }
 
-            ReduxCard(title = "Active Extra-Key Color") {
+            ReduxCard(
+                title = "Active Extra-Key Color",
+                onRevert = {
+                    extraKeyBgOnly = false
+                    extraKeyUseMonet = true
+                    extraKeyActiveColor = 0xFF22D3EE.toInt()
+                    ReduxPrefs.save(context) {
+                        putBoolean("extra_key_bg_only", false)
+                        putBoolean("extra_key_use_monet", true)
+                        putInt("extra_key_active_color", 0xFF22D3EE.toInt())
+                    }
+                },
+            ) {
                 SwitchRow(
                     icon = Icons.Rounded.Highlight,
                     title = "Background pill only",
@@ -403,7 +602,7 @@ fun ReduxSettingsScreen(
                     0xFFFFFFFF.toInt(),
                 )
                 AnimatedVisibility(
-                    visible = !extraKeyUseMonet,
+                    visible = !extraKeyUseMonet || Build.VERSION.SDK_INT < Build.VERSION_CODES.S,
                     enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
                     exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
                 ) {
@@ -446,9 +645,18 @@ fun ReduxSettingsScreen(
                 }
             }
 
-            ReduxCard(title = "Clickable Links") {
-                var hl by remember { mutableStateOf(ReduxPrefs.highlightLinks) }
-                var selectedHex by remember { mutableStateOf(ReduxPrefs.linkColorHex) }
+            ReduxCard(
+                title = "Clickable Links",
+                onRevert = {
+                    highlightLinks = true
+                    linkColorHex = "#64B5F6"
+                    ReduxPrefs.save(context) {
+                        putBoolean("highlight_links", true)
+                        putString("link_color_hex", "#64B5F6")
+                    }
+                    com.termux.redux.ReduxLinks.applyPrefs(context)
+                },
+            ) {
                 val presets = listOf(
                     "Light Blue" to "#64B5F6",
                     "Cyan" to "#4DD0E1",
@@ -460,15 +668,15 @@ fun ReduxSettingsScreen(
                     icon = Icons.Rounded.Palette,
                     title = "Underline clickable URLs",
                     subtitle = "Double-tap any http:// or https:// link to open it",
-                    checked = hl,
+                    checked = highlightLinks,
                     onCheckedChange = {
-                        hl = it
+                        highlightLinks = it
                         ReduxPrefs.save(context) { putBoolean("highlight_links", it) }
                         com.termux.redux.ReduxLinks.applyPrefs(context)
                     },
                 )
                 AnimatedVisibility(
-                    visible = hl,
+                    visible = highlightLinks,
                     enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
                     exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
                 ) {
@@ -478,9 +686,9 @@ fun ReduxSettingsScreen(
                     ) {
                         presets.forEach { (label, hex) ->
                             FilterChip(
-                                selected = selectedHex.equals(hex, ignoreCase = true),
+                                selected = linkColorHex.equals(hex, ignoreCase = true),
                                 onClick = {
-                                    selectedHex = hex
+                                    linkColorHex = hex
                                     ReduxPrefs.save(context) { putString("link_color_hex", hex) }
                                     com.termux.redux.ReduxLinks.applyPrefs(context)
                                 },
@@ -546,10 +754,152 @@ fun ReduxSettingsScreen(
                 }
             }
 
-            ReduxLogsCard()
+            ReduxCard(
+                title = "Extra Keys Bar",
+                onRevert = {
+                    showFRow = false
+                    ReduxPrefs.save(context) { putBoolean("show_f_row", false) }
+                    context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                },
+            ) {
+                SwitchRow(
+                    icon = Icons.Rounded.Keyboard,
+                    title = "Swipeable F1–F12 bar",
+                    subtitle = "Swipe the extra keys bar to access F1–F6 and F7–F12",
+                    checked = showFRow,
+                    onCheckedChange = {
+                        showFRow = it
+                        ReduxPrefs.save(context) { putBoolean("show_f_row", it) }
+                        context.sendBroadcast(Intent("com.termux.app.reload_style").setPackage(context.packageName))
+                    },
+                )
+            }
+
+            ReduxCard(
+                title = "Keyboard & View",
+                onRevert = {
+                    softKeyboardEnabled = TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_KEY_SOFT_KEYBOARD_ENABLED
+                    softKeyboardOnlyIfNoHardware = TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_KEY_SOFT_KEYBOARD_ENABLED_ONLY_IF_NO_HARDWARE
+                    terminalMarginAdjustment = TermuxPreferenceConstants.TERMUX_APP.DEFAULT_TERMINAL_MARGIN_ADJUSTMENT
+                    termuxPrefs?.setSoftKeyboardEnabled(softKeyboardEnabled)
+                    termuxPrefs?.setSoftKeyboardEnabledOnlyIfNoHardware(softKeyboardOnlyIfNoHardware)
+                    termuxPrefs?.setTerminalMarginAdjustment(terminalMarginAdjustment)
+                },
+            ) {
+                SwitchRow(
+                    icon = Icons.Rounded.Keyboard,
+                    title = "Soft keyboard",
+                    subtitle = "Enable the on-screen keyboard in terminal sessions",
+                    checked = softKeyboardEnabled,
+                    onCheckedChange = {
+                        softKeyboardEnabled = it
+                        termuxPrefs?.setSoftKeyboardEnabled(it)
+                    },
+                )
+                AnimatedVisibility(
+                    visible = softKeyboardEnabled,
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    SwitchRow(
+                        icon = Icons.Rounded.KeyboardHide,
+                        title = "Only if no hardware keyboard",
+                        subtitle = "Hide soft keyboard when a physical keyboard is attached",
+                        checked = softKeyboardOnlyIfNoHardware,
+                        onCheckedChange = {
+                            softKeyboardOnlyIfNoHardware = it
+                            termuxPrefs?.setSoftKeyboardEnabledOnlyIfNoHardware(it)
+                        },
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                SwitchRow(
+                    icon = Icons.Rounded.ViewAgenda,
+                    title = "Terminal margin adjustment",
+                    subtitle = "Prevent soft keyboard from covering bottom of terminal",
+                    checked = terminalMarginAdjustment,
+                    onCheckedChange = {
+                        terminalMarginAdjustment = it
+                        termuxPrefs?.setTerminalMarginAdjustment(it)
+                    },
+                )
+            }
+
+            ReduxCard(
+                title = "APK Installer (redux-open)",
+                onRevert = {
+                    apkInstallerMode = "default"
+                    apkInstallerPackage = ""
+                    ReduxPrefs.save(context) {
+                        putString("apk_installer_mode", "default")
+                        putString("apk_installer_package", "")
+                    }
+                },
+            ) {
+                Text(
+                    "Choose how APKs are installed when opened with redux-open.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    listOf(
+                        "default" to "Default",
+                        "shizuku" to "Shizuku",
+                        "custom" to "Custom app",
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = apkInstallerMode == key,
+                            onClick = {
+                                apkInstallerMode = key
+                                ReduxPrefs.save(context) { putString("apk_installer_mode", key) }
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                AnimatedVisibility(
+                    visible = apkInstallerMode == "custom",
+                    enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                ) {
+                    OutlinedTextField(
+                        value = apkInstallerPackage,
+                        onValueChange = {
+                            apkInstallerPackage = it
+                            ReduxPrefs.save(context) { putString("apk_installer_package", it.trim()) }
+                        },
+                        label = { Text("Package name") },
+                        placeholder = { Text("e.g. com.rosan.installer.x") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                }
+                if (apkInstallerMode == "shizuku") {
+                    Text(
+                        "Streams APK bytes to pm install via rish. Requires Shizuku & rish to be set up under Expert mode.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
                 }
                 "updates" -> {
-            ReduxCard(title = "Updates") {
+            ReduxCard(
+                title = "Updates",
+                onRevert = {
+                    githubRepo = "Ruizennis/Termux-Redux"
+                    githubPat = ""
+                    updateStatus = "Checks latest GitHub Release on main"
+                    ReduxPrefs.save(context) {
+                        putString("github_repo", "Ruizennis/Termux-Redux")
+                        putString("github_pat", "")
+                    }
+                },
+            ) {
                 OutlinedTextField(
                     value = githubRepo,
                     onValueChange = {
@@ -613,8 +963,78 @@ fun ReduxSettingsScreen(
                     onClick = { showSetupWizard = true },
                 )
             }
-
-
+                }
+                "shizuku" -> {
+            ReduxShizukuCard()
+                }
+                "debugging" -> {
+            ReduxCard(
+                title = "Logging & Alerts",
+                onRevert = {
+                    logLevel = Logger.DEFAULT_LOG_LEVEL
+                    keyLoggingEnabled = TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_TERMINAL_VIEW_KEY_LOGGING_ENABLED
+                    pluginErrorNotifications = TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_PLUGIN_ERROR_NOTIFICATIONS_ENABLED
+                    crashReportNotifications = TermuxPreferenceConstants.TERMUX_APP.DEFAULT_VALUE_CRASH_REPORT_NOTIFICATIONS_ENABLED
+                    termuxPrefs?.setLogLevel(context, logLevel)
+                    termuxPrefs?.setTerminalViewKeyLoggingEnabled(keyLoggingEnabled)
+                    termuxPrefs?.setPluginErrorNotificationsEnabled(pluginErrorNotifications)
+                    termuxPrefs?.setCrashReportNotificationsEnabled(crashReportNotifications)
+                },
+            ) {
+                Text("Logcat log level", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    listOf(
+                        Logger.LOG_LEVEL_OFF to "Off",
+                        Logger.LOG_LEVEL_NORMAL to "Normal",
+                        Logger.LOG_LEVEL_DEBUG to "Debug",
+                        Logger.LOG_LEVEL_VERBOSE to "Verbose",
+                    ).forEach { (level, label) ->
+                        FilterChip(
+                            selected = logLevel == level,
+                            onClick = {
+                                logLevel = level
+                                termuxPrefs?.setLogLevel(context, level)
+                            },
+                            label = { Text(label) },
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                SwitchRow(
+                    icon = Icons.Rounded.Keyboard,
+                    title = "Terminal key logging",
+                    subtitle = "Log key press events to logcat",
+                    checked = keyLoggingEnabled,
+                    onCheckedChange = {
+                        keyLoggingEnabled = it
+                        termuxPrefs?.setTerminalViewKeyLoggingEnabled(it)
+                    },
+                )
+                SwitchRow(
+                    icon = Icons.Rounded.NotificationsActive,
+                    title = "Plugin error notifications",
+                    subtitle = "Show toast and notification on plugin errors",
+                    checked = pluginErrorNotifications,
+                    onCheckedChange = {
+                        pluginErrorNotifications = it
+                        termuxPrefs?.setPluginErrorNotificationsEnabled(it)
+                    },
+                )
+                SwitchRow(
+                    icon = Icons.Rounded.ReportProblem,
+                    title = "Crash report notifications",
+                    subtitle = "Notify when a crash report is available",
+                    checked = crashReportNotifications,
+                    onCheckedChange = {
+                        crashReportNotifications = it
+                        termuxPrefs?.setCrashReportNotificationsEnabled(it)
+                    },
+                )
+            }
+            ReduxLogsCard(onOpenLogsScreen = { page = "logs" })
                 }
             }
             Spacer(Modifier.height(16.dp))
@@ -712,14 +1132,36 @@ fun ReduxSettingsScreen(
 }
 
 @Composable
-internal fun ReduxCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun ReduxCard(
+    title: String,
+    onRevert: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, bottom = 6.dp, top = 4.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 4.dp, bottom = 6.dp, top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (onRevert != null) {
+                TextButton(
+                    onClick = onRevert,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(28.dp),
+                ) {
+                    Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Revert", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
         Surface(
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLowest,

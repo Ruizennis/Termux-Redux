@@ -14,10 +14,24 @@ object ReduxPrefs {
     var extraKeyUseMonet: Boolean = true
     var extraKeyActiveColor: Int = 0xFF22D3EE.toInt()
     var extraKeyBgOnly: Boolean = false
+    var showFRow: Boolean = false
     var highlightLinks: Boolean = true
     var linkColorHex: String = "#64B5F6"
-    var disableAllLogs: Boolean = false
+
+    // Centralized opt-in logging (all default false)
     var logDebPatches: Boolean = false
+    var logAppEvents: Boolean = false
+    var logTerminalIo: Boolean = false
+    var disableAllLogs: Boolean = true
+    val anyLogsEnabled: Boolean
+        get() = logDebPatches || logAppEvents || logTerminalIo
+
+    // Settings UX
+    var expertMode: Boolean = false
+    var motionBlurEnabled: Boolean = false
+    var motionBlurStrength: Float = 8f
+    var motionBlurThreshold: Float = 1400f
+
     var useDynamicColors: Boolean = true
     var accentPreset: String = "teal"
 
@@ -39,6 +53,8 @@ object ReduxPrefs {
     var hideNavBar: Boolean = false
     var doubleBackToExit: Boolean = false
     var setupCompleted: Boolean = false
+    var apkInstallerMode: String = "default"
+    var apkInstallerPackage: String = ""
 
     fun load(context: Context) {
         val p = prefs(context)
@@ -47,6 +63,7 @@ object ReduxPrefs {
         extraKeyUseMonet = p.getBoolean("extra_key_use_monet", true)
         extraKeyActiveColor = p.getInt("extra_key_active_color", 0xFF22D3EE.toInt())
         extraKeyBgOnly = p.getBoolean("extra_key_bg_only", false)
+        showFRow = p.getBoolean("show_f_row", false)
         com.termux.shared.termux.extrakeys.ExtraKeysView.sActiveBgOnly = extraKeyBgOnly
         com.termux.shared.termux.extrakeys.ExtraKeysView.sActiveTextColorOverride =
             if (extraKeyUseMonet && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -56,8 +73,17 @@ object ReduxPrefs {
             }
         highlightLinks = p.getBoolean("highlight_links", true)
         linkColorHex = p.getString("link_color_hex", "#64B5F6") ?: "#64B5F6"
-        disableAllLogs = p.getBoolean("disable_all_logs", false)
+
         logDebPatches = p.getBoolean("log_deb_patches", false)
+        logAppEvents = p.getBoolean("log_app_events", false)
+        logTerminalIo = p.getBoolean("log_terminal_io", false)
+        disableAllLogs = !anyLogsEnabled
+
+        expertMode = p.getBoolean("expert_mode", false)
+        motionBlurEnabled = p.getBoolean("motion_blur_enabled", false)
+        motionBlurStrength = p.getFloat("motion_blur_strength", 8f)
+        motionBlurThreshold = p.getFloat("motion_blur_threshold", 1400f)
+
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)
         accentPreset = p.getString("accent_preset", "teal") ?: "teal"
         bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", true)
@@ -76,6 +102,8 @@ object ReduxPrefs {
         hideNavBar = p.getBoolean("hide_nav_bar", false)
         doubleBackToExit = p.getBoolean("double_back_to_exit", false)
         setupCompleted = p.getBoolean("setup_completed", false)
+        apkInstallerMode = p.getString("apk_installer_mode", "default") ?: "default"
+        apkInstallerPackage = p.getString("apk_installer_package", "") ?: ""
     }
 
     fun save(context: Context, edit: SharedPreferences.Editor.() -> Unit) {

@@ -88,7 +88,7 @@ fun ReduxBackupCard() {
             fontWeight = FontWeight.SemiBold,
         )
         BackupCheckRow("Home directory (~)", "Excludes caches & old backups", includeHome, !exporting) { includeHome = it }
-        BackupCheckRow("Package list", "Writes ~/.redux/tmp/pkg-list.txt from dpkg status", includePkgList, !exporting) { includePkgList = it }
+        BackupCheckRow("Package list", "Writes ~/.redux/tmp/pkg-list.txt and pip-list.txt", includePkgList, !exporting) { includePkgList = it }
         BackupCheckRow("APT & Termux configs", "usr/etc/apt and usr/etc/termux", includeConfigs, !exporting) { includeConfigs = it }
         BackupCheckRow("Prefix binaries", "usr/bin and usr/local (larger archive)", includePrefixBins, !exporting) { includePrefixBins = it }
 
@@ -190,6 +190,30 @@ private suspend fun exportTarGz(
             } else null
         } else null
 
+        val pipListBytes: ByteArray? = if (includePkgList) {
+            val pipBin = File(filesRoot, "usr/bin/pip")
+            if (pipBin.exists() && pipBin.canExecute()) {
+                runCatching {
+                    val pb = ProcessBuilder(pipBin.absolutePath, "freeze")
+                    val env = pb.environment()
+                    env["HOME"] = homeDir.absolutePath
+                    env["PREFIX"] = File(filesRoot, "usr").absolutePath
+                    env["PATH"] = File(filesRoot, "usr/bin").absolutePath + ":/system/bin"
+                    env["LD_LIBRARY_PATH"] = File(filesRoot, "usr/lib").absolutePath
+                    pb.redirectErrorStream(false)
+                    val proc = pb.start()
+                    val text = proc.inputStream.bufferedReader().readText()
+                    val exit = proc.waitFor()
+                    if (exit == 0 && text.isNotBlank()) {
+                        val normalized = if (text.endsWith("\n")) text else text + "\n"
+                        val bytes = normalized.toByteArray(Charsets.UTF_8)
+                        runCatching { File(homeDir, ".redux/tmp/pip-list.txt").apply { parentFile?.mkdirs() }.writeBytes(bytes) }
+                        bytes
+                    } else null
+                }.getOrNull()
+            } else null
+        } else null
+
         val outStream = context.contentResolver.openOutputStream(uri)
             ?: return@withContext "Could not open destination file."
 
@@ -197,6 +221,10 @@ private suspend fun exportTarGz(
             GZIPOutputStream(BufferedOutputStream(raw, 262144)).use { tar ->
                 if (pkgListBytes != null) {
                     writeTarBytes(tar, "home/.redux/tmp/pkg-list.txt", pkgListBytes, 0b110_100_100)
+                    count++
+                }
+                if (pipListBytes != null) {
+                    writeTarBytes(tar, "home/.redux/tmp/pip-list.txt", pipListBytes, 0b110_100_100)
                     count++
                 }
 

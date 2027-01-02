@@ -39,8 +39,10 @@ import com.termux.shared.termux.TermuxConstants
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -50,10 +52,10 @@ import java.io.InputStream
 import java.util.zip.GZIPInputStream
 
 private const val EXPORT_CMD_HOME =
-    "mkdir -p ~/.redux/tmp && apt-mark showmanual 2>/dev/null | sort > ~/.redux/tmp/pkg-list.txt && (command -v pip >/dev/null && pip freeze > ~/.redux/tmp/pip-list.txt 2>/dev/null || true) && (cd \"$(dirname \"\$PREFIX\")\" && find home usr/etc/apt usr/etc/termux \\( -path home/.cache -o -path home/.gradle -o -path home/.npm -o -path home/termux-redux-backup.tar.gz \\) -prune -o ! -type s ! -type p -print0) | tar -C \"$(dirname \"\$PREFIX\")\" --no-recursion --null -T - --checkpoint=200 --checkpoint-action=echo=\"Archived %u blocks...\" -czf ~/termux-redux-backup.tar.gz && ls -lh ~/termux-redux-backup.tar.gz"
+    "FILES=\"\$(dirname \"\$PREFIX\")\"; mkdir -p \"\$FILES/.redux/tmp\" && apt-mark showmanual 2>/dev/null | sort > \"\$FILES/.redux/tmp/pkg-list.txt\" && (command -v pip >/dev/null && pip freeze > \"\$FILES/.redux/tmp/pip-list.txt\" 2>/dev/null || true) && (cd \"\$FILES\" && find .redux/tmp home usr/etc/apt usr/etc/termux \\( -path home/.cache -o -path home/.gradle -o -path home/.npm -o -path home/termux-redux-backup.tar.gz \\) -prune -o ! -type s ! -type p -print0) | tar -C \"\$FILES\" --no-recursion --null -T - --checkpoint=200 --checkpoint-action=echo=\"Archived %u blocks...\" -czf ~/termux-redux-backup.tar.gz && ls -lh ~/termux-redux-backup.tar.gz"
 
 private const val EXPORT_CMD_FULL =
-    "mkdir -p ~/.redux/tmp && (command -v pip >/dev/null && pip freeze > ~/.redux/tmp/pip-list.txt 2>/dev/null || true) && tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C \"$(dirname \"\$PREFIX\")\" home usr/bin usr/etc usr/local"
+    "FILES=\"\$(dirname \"\$PREFIX\")\"; mkdir -p \"\$FILES/.redux/tmp\" && (command -v pip >/dev/null && pip freeze > \"\$FILES/.redux/tmp/pip-list.txt\" 2>/dev/null || true) && tar --exclude='home/storage' --exclude='home/.cache' --exclude='home/.gradle' --exclude='*.tar.gz' -czf ~/termux-redux-backup.tar.gz -C \"\$FILES\" .redux/tmp home usr/bin usr/etc usr/local"
 
 private val OledBlack = Color(0xFF000000)
 private val OledCard = Color(0xFF0B0B0C)
@@ -75,6 +77,7 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
     var includePrefix by remember { mutableStateOf(false) }
     var showGuide by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
+    var committing by remember { mutableStateOf(false) }
     var importFinished by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     var statusText by remember { mutableStateOf("") }
@@ -92,6 +95,7 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
             importError = null
             importFinished = false
             importing = true
+            committing = false
             importedCount = 0
             currentPath = ""
             statusText = "Preparing staging folder..."
@@ -104,24 +108,37 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
                         onProgress = { count, path ->
                             importedCount = count
                             currentPath = path
-                            statusText = "Extracted $count files"
+                            statusText = if (committing) path else "Extracted $count files"
+                        },
+                        onCommitting = {
+                            committing = true
                         },
                         onPkgListFound = {
                             hasPkgList = true
                         },
                     )
                     importing = false
+                    committing = false
                     if (result.startsWith("Done")) {
                         importFinished = true
                         statusText = result
-                        hasPkgList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp/pkg-list.txt").exists() || File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").exists()
+                        val filesTmp = File(TermuxConstants.TERMUX_FILES_DIR_PATH, ".redux/tmp/pkg-list.txt")
+                        val legacyHomeTmp = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp/pkg-list.txt")
+                        hasPkgList = filesTmp.exists() || legacyHomeTmp.exists() || File(TermuxConstants.TERMUX_HOME_DIR_PATH, "pkg-list.txt").exists()
                     } else {
+                        importedCount = 0
+                        currentPath = ""
+                        hasPkgList = false
                         importError = result
                         statusText = result
                     }
                 } catch (_: CancellationException) {
                     importing = false
+                    committing = false
                     importFinished = false
+                    importedCount = 0
+                    currentPath = ""
+                    hasPkgList = false
                     statusText = "Import canceled. Existing files were not changed."
                 }
             }
@@ -162,6 +179,7 @@ fun ReduxSetupScreen(onDone: () -> Unit) {
                 WizardStep.IMPORT ->
                     ImportStep(
                         importing = importing,
+                        committing = committing,
                         importFinished = importFinished,
                         importError = importError,
                         importedCount = importedCount,
@@ -300,6 +318,7 @@ private fun ChoiceCard(
 @Composable
 private fun ColumnScope.ImportStep(
     importing: Boolean,
+    committing: Boolean,
     importFinished: Boolean,
     importError: String?,
     importedCount: Int,
@@ -385,12 +404,13 @@ private fun ColumnScope.ImportStep(
                     }
                     OutlinedButton(
                         onClick = onCancelImport,
+                        enabled = !committing,
                         shape = RoundedCornerShape(50),
                         border = BorderStroke(1.dp, Hairline),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Cancel import")
+                        Text(if (committing) "Finalizing import..." else "Cancel import")
                     }
                 }
 
@@ -600,15 +620,19 @@ private suspend fun importTarGzStaged(
     context: Context,
     uri: Uri,
     onProgress: (Int, String) -> Unit,
+    onCommitting: () -> Unit,
     onPkgListFound: () -> Unit,
 ): String = withContext(Dispatchers.IO) {
     val filesRoot = File(TermuxConstants.TERMUX_FILES_DIR_PATH)
-    val stageRoot = File(filesRoot.parentFile ?: context.filesDir, ".redux_import_stage")
+    val stageRoot = File(filesRoot, ".redux/tmp/import_stage")
+    val stagePrefix = stageRoot.canonicalPath.trimEnd(File.separatorChar) + File.separator
+    val filesPrefix = filesRoot.canonicalPath.trimEnd(File.separatorChar) + File.separator
     val oldBytes = "/data/data/com.termux".encodeToByteArray()
     val newBytes = "/data/data/${context.packageName}".encodeToByteArray()
     val canExactPatch = oldBytes.size == newBytes.size
     var count = 0
-    var pkgListNotified = false
+    var foundPkgList = false
+    val checkActive = { if (!isActive) throw CancellationException() }
 
     val symlinks = mutableListOf<Pair<String, String>>()
     val modes = mutableListOf<Pair<String, Int>>()
@@ -624,7 +648,7 @@ private suspend fun importTarGzStaged(
                 var pendingLongLink: String? = null
                 while (true) {
                     ensureActive()
-                    val read = readFully(tar, header)
+                    val read = readFully(tar, header, checkActive)
                     if (read < 512) break
                     if (header.all { it == 0.toByte() }) break
 
@@ -640,17 +664,17 @@ private suspend fun importTarGzStaged(
 
                     if (typeFlag == 'L' || typeFlag == 'K') {
                         val buf = ByteArray(size.toInt())
-                        if (size > 0) readFully(tar, buf)
+                        if (size > 0) readFully(tar, buf, checkActive)
                         val text = buf.toString(Charsets.UTF_8).trimEnd('\u0000', '\n')
                         if (typeFlag == 'L') pendingLongName = text else pendingLongLink = text
                         val pad = ((512 - (size % 512)) % 512)
-                        if (pad > 0) skipFully(tar, pad)
+                        if (pad > 0) skipFully(tar, pad, checkActive)
                         continue
                     }
 
                     val cleanPath = fullName.removePrefix("./").removePrefix("/")
                     val stagedTarget = File(stageRoot, cleanPath)
-                    val safe = stagedTarget.canonicalPath.startsWith(stageRoot.canonicalPath)
+                    val safe = stagedTarget.canonicalPath.startsWith(stagePrefix)
 
                     if (safe && typeFlag == '2') {
                         val rawLink = pendingLongLink ?: extractString(header, 157, 100)
@@ -663,67 +687,81 @@ private suspend fun importTarGzStaged(
                     } else if (safe && (typeFlag == '0' || typeFlag == '\u0000') && !stagedTarget.isDirectory) {
                         stagedTarget.parentFile?.mkdirs()
                         val data = ByteArray(size.toInt())
-                        if (size > 0) readFully(tar, data)
+                        if (size > 0) readFully(tar, data, checkActive)
                         val outData = if (canExactPatch) replaceBytes(data, oldBytes, newBytes) else data
                         FileOutputStream(stagedTarget).use { it.write(outData) }
                         modes.add(cleanPath to mode)
                         count++
 
-                        if (!pkgListNotified && (cleanPath == "home/.redux/tmp/pkg-list.txt" || cleanPath == "home/pkg-list.txt")) {
-                            pkgListNotified = true
-                            val livePkgList = File(TermuxConstants.TERMUX_HOME_DIR_PATH, cleanPath.removePrefix("home/"))
-                            livePkgList.parentFile?.mkdirs()
-                            runCatching { FileOutputStream(livePkgList).use { it.write(outData) } }
-                            withContext(Dispatchers.Main) { onPkgListFound() }
+                        if (!foundPkgList && (
+                                cleanPath == ".redux/tmp/pkg-list.txt" ||
+                                    cleanPath == "home/.redux/tmp/pkg-list.txt" ||
+                                    cleanPath == "home/pkg-list.txt"
+                                )
+                        ) {
+                            foundPkgList = true
                         }
 
                         if (count % 25 == 0 || count == 1) {
                             withContext(Dispatchers.Main) { onProgress(count, cleanPath.takeLast(36)) }
                         }
                     } else if (size > 0) {
-                        skipFully(tar, size)
+                        skipFully(tar, size, checkActive)
                     }
 
                     val padding = ((512 - (size % 512)) % 512)
-                    if (padding > 0) skipFully(tar, padding)
+                    if (padding > 0) skipFully(tar, padding, checkActive)
                 }
             }
         } ?: return@withContext "Could not open selected archive."
 
         ensureActive()
-        withContext(Dispatchers.Main) { onProgress(count, "Applying staged files...") }
+        withContext(Dispatchers.Main) {
+            onCommitting()
+            onProgress(count, "Applying staged files...")
+        }
 
-        // Commit staged files into live prefix/home only after full archive succeeded
-        stageRoot.walkTopDown().forEach { src ->
-            if (src == stageRoot) return@forEach
-            val rel = src.relativeTo(stageRoot).path
-            val dst = File(filesRoot, rel)
-            if (!dst.canonicalPath.startsWith(filesRoot.canonicalPath)) return@forEach
-            if (src.isDirectory) {
-                dst.mkdirs()
-            } else {
-                dst.parentFile?.mkdirs()
-                if (dst.exists() || runCatching { Os.lstat(dst.absolutePath) }.isSuccess) dst.delete()
-                if (!src.renameTo(dst)) {
-                    src.copyTo(dst, overwrite = true)
+        // Commit staged files atomically (non-cancellable) only after full archive succeeded
+        withContext(NonCancellable) {
+            stageRoot.walkTopDown().forEach { src ->
+                if (src == stageRoot) return@forEach
+                val rel = src.relativeTo(stageRoot).path
+                val dst = File(filesRoot, rel)
+                if (!dst.canonicalPath.startsWith(filesPrefix)) return@forEach
+                if (src.isDirectory) {
+                    dst.mkdirs()
+                } else {
+                    dst.parentFile?.mkdirs()
+                    if (dst.exists() || runCatching { Os.lstat(dst.absolutePath) }.isSuccess) {
+                        if (dst.isDirectory) dst.deleteRecursively() else dst.delete()
+                    }
+                    if (!src.renameTo(dst)) {
+                        src.copyTo(dst, overwrite = true)
+                    }
                 }
+            }
+
+            for ((rel, mode) in modes) {
+                val dst = File(filesRoot, rel)
+                if (!dst.exists()) continue
+                dst.setReadable(true, (mode and 0x004) == 0)
+                dst.setWritable(true, true)
+                if ((mode and 0x049) != 0) dst.setExecutable(true, false)
+            }
+
+            for ((rel, linkTarget) in symlinks) {
+                val dst = File(filesRoot, rel)
+                if (!dst.canonicalPath.startsWith(filesPrefix)) continue
+                dst.parentFile?.mkdirs()
+                if (dst.exists() || runCatching { Os.lstat(dst.absolutePath) }.isSuccess) {
+                    if (dst.isDirectory) dst.deleteRecursively() else dst.delete()
+                }
+                runCatching { Os.symlink(linkTarget, dst.absolutePath) }
             }
         }
 
-        for ((rel, mode) in modes) {
-            val dst = File(filesRoot, rel)
-            if (!dst.exists()) continue
-            dst.setReadable(true, (mode and 0x004) == 0)
-            dst.setWritable(true, true)
-            if ((mode and 0x049) != 0) dst.setExecutable(true, false)
-        }
-
-        for ((rel, linkTarget) in symlinks) {
-            val dst = File(filesRoot, rel)
-            if (!dst.canonicalPath.startsWith(filesRoot.canonicalPath)) continue
-            dst.parentFile?.mkdirs()
-            if (dst.exists() || runCatching { Os.lstat(dst.absolutePath) }.isSuccess) dst.delete()
-            runCatching { Os.symlink(linkTarget, dst.absolutePath) }
+        if (foundPkgList) {
+            withContext(Dispatchers.Main) { onPkgListFound() }
         }
 
         "Done! Imported $count files into Termux Redux."
@@ -732,7 +770,13 @@ private suspend fun importTarGzStaged(
     } catch (t: Throwable) {
         "Import failed: ${t.message}"
     } finally {
-        if (stageRoot.exists()) stageRoot.deleteRecursively()
+        withContext(NonCancellable) {
+            runCatching { if (stageRoot.exists()) stageRoot.deleteRecursively() }
+            runCatching {
+                val tmp = stageRoot.parentFile
+                if (tmp != null && tmp.exists() && tmp.list()?.isEmpty() == true) tmp.delete()
+            }
+        }
     }
 }
 
@@ -743,20 +787,22 @@ private fun extractString(buf: ByteArray, offset: Int, len: Int): String {
     return String(buf, offset, end - offset, Charsets.UTF_8)
 }
 
-private fun readFully(ins: InputStream, buf: ByteArray): Int {
+private fun readFully(ins: InputStream, buf: ByteArray, checkActive: () -> Unit): Int {
     var total = 0
     while (total < buf.size) {
-        val n = ins.read(buf, total, buf.size - total)
+        checkActive()
+        val n = ins.read(buf, total, minOf(65536, buf.size - total))
         if (n < 0) break
         total += n
     }
     return total
 }
 
-private fun skipFully(ins: InputStream, count: Long) {
+private fun skipFully(ins: InputStream, count: Long, checkActive: () -> Unit) {
     var rem = count
     while (rem > 0) {
-        val skipped = ins.skip(rem)
+        checkActive()
+        val skipped = ins.skip(minOf(rem, 65536L))
         if (skipped <= 0) {
             if (ins.read() < 0) break
             rem--

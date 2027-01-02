@@ -947,6 +947,18 @@ public final class TerminalView extends View {
 
         if (mClient.onCodePoint(codePoint, controlDown, mTermSession)) return;
 
+        if (mEmulator != null && (controlDown || altDown)) {
+            boolean shiftDown = Character.isUpperCase(codePoint);
+            int baseCodePoint = shiftDown ? Character.toLowerCase(codePoint) : codePoint;
+            String kittyCode = mEmulator.getKittyKeyboard().encodeCodePoint(
+                mEmulator.isAlternateBufferActive(), baseCodePoint, controlDown, altDown, shiftDown
+            );
+            if (kittyCode != null) {
+                mTermSession.write(kittyCode);
+                return;
+            }
+        }
+
         if (controlDown) {
             if (codePoint >= 'a' && codePoint <= 'z') {
                 codePoint = codePoint - 'a' + 1;
@@ -1005,6 +1017,11 @@ public final class TerminalView extends View {
             return true;
 
         TerminalEmulator term = mTermSession.getEmulator();
+        String kittyCode = term.getKittyKeyboard().encodeKey(term.isAlternateBufferActive(), keyCode, keyMod);
+        if (kittyCode != null) {
+            mTermSession.write(kittyCode);
+            return true;
+        }
         String code = KeyHandler.getCode(keyCode, keyMod, term.isCursorKeysApplicationMode(), term.isKeypadApplicationMode());
         if (code == null) return false;
         mTermSession.write(code);

@@ -31,9 +31,62 @@ object ReduxDebPatcher {
     private val NEW_PKG = "/data/data/${TermuxConstants.TERMUX_PACKAGE_NAME}".encodeToByteArray()
     private val AR_MAGIC = "!<arch>\n".encodeToByteArray()
 
-    fun logDir(ctx: Context): File = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/logs").apply { mkdirs() }
+    fun reduxDir(): File = File(TermuxConstants.TERMUX_FILES_DIR_PATH, ".redux")
+    fun tmpDir(): File = File(reduxDir(), "tmp")
+    fun logDir(ctx: Context): File = File(reduxDir(), "logs").apply { mkdirs() }
     fun setupLogFile(ctx: Context): File = File(logDir(ctx), "setup.log")
     fun debLogFile(ctx: Context): File = File(logDir(ctx), "deb-patch.log")
+
+    /** Removes stale temporary staging/cache directories left behind by interrupted operations. */
+    fun cleanupStaleTemp(ctx: Context) {
+        runCatching {
+            val filesDir = File(TermuxConstants.TERMUX_FILES_DIR_PATH)
+            listOf(
+                File(tmpDir(), "import_stage"),
+                File(filesDir.parentFile ?: ctx.filesDir, ".redux_import_stage"),
+                File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "tmp/redux-pip.txt"),
+            ).forEach { if (it.exists()) it.deleteRecursively() }
+
+            val openCache = File(ctx.cacheDir, "redux_open")
+            if (openCache.exists()) {
+                val cutoff = System.currentTimeMillis() - 10L * 60L * 1000L
+                openCache.listFiles()?.forEach { f ->
+                    if (f.lastModified() < cutoff) f.deleteRecursively()
+                }
+                if (openCache.list()?.isEmpty() == true) openCache.delete()
+            }
+
+            // Clean up empty tmp and legacy ~/.redux directories
+            val t = tmpDir()
+            if (t.exists() && t.list()?.isEmpty() == true) t.delete()
+            val legacyTmp = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp")
+            if (legacyTmp.exists() && legacyTmp.list()?.isEmpty() == true) legacyTmp.delete()
+            val legacyRoot = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux")
+            if (legacyRoot.exists() && legacyRoot.list()?.isEmpty() == true) legacyRoot.delete()
+        }
+    }
+
+    /** Deletes temporary package/pip restore lists from new and legacy locations. */
+    fun clearInstallerTmp() {
+        runCatching {
+            val filesTmp = tmpDir()
+            val legacyTmp = File(TermuxConstants.TERMUX_HOME_DIR_PATH, ".redux/tmp")
+            val homeDir = File(TermuxConstants.TERMUX_HOME_DIR_PATH)
+            listOf(
+                File(filesTmp, "pkg-list.txt"),
+                File(filesTmp, "pip-list.txt"),
+                File(legacyTmp, "pkg-list.txt"),
+                File(legacyTmp, "pip-list.txt"),
+                File(homeDir, "pkg-list.txt"),
+                File(homeDir, "pip-list.txt"),
+                File(TermuxConstants.TERMUX_PREFIX_DIR_PATH, "tmp/redux-pip.txt"),
+            ).forEach { if (it.exists()) it.delete() }
+            if (filesTmp.exists() && filesTmp.list()?.isEmpty() == true) filesTmp.delete()
+            if (legacyTmp.exists() && legacyTmp.list()?.isEmpty() == true) legacyTmp.delete()
+            val legacyRoot = File(homeDir, ".redux")
+            if (legacyRoot.exists() && legacyRoot.list()?.isEmpty() == true) legacyRoot.delete()
+        }
+    }
 
     fun appendLog(ctx: Context, file: File, line: String, isDeb: Boolean = false) {
         ReduxPrefs.load(ctx)
