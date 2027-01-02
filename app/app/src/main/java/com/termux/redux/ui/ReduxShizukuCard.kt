@@ -26,23 +26,32 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.zip.ZipFile
 
-private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+private val SHIZUKU_PACKAGES = listOf(
+    "com.hamondev.shevery",
+    "moe.shizuku.privileged.api",
+)
 
 private fun defaultShizukuSourceDir(): String =
     File(TermuxConstants.TERMUX_FILES_DIR_PATH, ".redux/tmp/shizuku").absolutePath
 
-private fun extractRishFromInstalledShizuku(context: Context): Pair<String, ByteArray>? {
-    val appInfo = runCatching {
-        context.packageManager.getApplicationInfo(SHIZUKU_PACKAGE, 0)
-    }.getOrNull() ?: return null
-    val apkPath = appInfo.sourceDir ?: return null
-    return ZipFile(apkPath).use { zip ->
-        val rishEntry = zip.getEntry("assets/rish") ?: return null
-        val dexEntry = zip.getEntry("assets/rish_shizuku.dex") ?: return null
-        val rishText = zip.getInputStream(rishEntry).bufferedReader().use { it.readText() }
-        val dexBytes = zip.getInputStream(dexEntry).use { it.readBytes() }
-        rishText to dexBytes
+private fun extractRishFromInstalledShizuku(context: Context): Triple<String, String, ByteArray>? {
+    for (pkg in SHIZUKU_PACKAGES) {
+        val appInfo = runCatching {
+            context.packageManager.getApplicationInfo(pkg, 0)
+        }.getOrNull() ?: continue
+        val apkPath = appInfo.sourceDir ?: continue
+        val found = runCatching {
+            ZipFile(apkPath).use { zip ->
+                val rishEntry = zip.getEntry("assets/rish") ?: return@use null
+                val dexEntry = zip.getEntry("assets/rish_shizuku.dex") ?: return@use null
+                val rishText = zip.getInputStream(rishEntry).bufferedReader().use { it.readText() }
+                val dexBytes = zip.getInputStream(dexEntry).use { it.readBytes() }
+                Triple(pkg, rishText, dexBytes)
+            }
+        }.getOrNull()
+        if (found != null) return found
     }
+    return null
 }
 
 private fun resolveTreeUriToPath(uri: Uri): String? {
@@ -169,10 +178,10 @@ fun ReduxShizukuCard() {
                                     dirPath
                                 } else {
                                     val extracted = extractRishFromInstalledShizuku(context)
-                                        ?: error("Shizuku app not installed and rish/rish_shizuku.dex not found in $dirPath")
-                                    dstRish.writeText(extracted.first.replace("PKG", pkg))
-                                    dstDex.writeBytes(extracted.second)
-                                    "Shizuku app ($SHIZUKU_PACKAGE)"
+                                        ?: error("Shizuku/Shevery app not installed and rish/rish_shizuku.dex not found in $dirPath")
+                                    dstRish.writeText(extracted.second.replace("PKG", pkg))
+                                    dstDex.writeBytes(extracted.third)
+                                    "installed app (${extracted.first})"
                                 }
 
                                 ProcessBuilder("chmod", "700", dstRish.absolutePath).start().waitFor()
