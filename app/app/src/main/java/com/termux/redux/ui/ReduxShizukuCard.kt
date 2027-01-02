@@ -222,59 +222,108 @@ fun ReduxShizukuCard() {
 
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-        // Step 3: Phantom Process Killer fix
+        // Step 3: Phantom Process Killer fix (Android 12+)
         Text(
-            "3. Phantom Process Killer fix",
+            "3. Phantom Process Killer fix (Android 12+)",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Medium,
         )
         Text(
-            "Runs device_config and settings commands via rish to prevent Android from killing background child processes.",
+            "Applies system-wide Android flags via rish to prevent background child processes from being killed. Undo this before uninstalling the app if you want Android defaults restored.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FilledTonalButton(
-            onClick = {
-                if (busy) return@FilledTonalButton
-                busy = true
-                status = "Applying Phantom Process Killer fix via rish..."
-                scope.launch {
-                    val result = withContext(Dispatchers.IO) {
-                        runCatching {
-                            val rish = rishBinFile()
-                            if (!rish.exists()) error("rish not installed yet")
-                            val cmd = listOf(
-                                "/system/bin/device_config set_sync_disabled_for_tests persistent",
-                                "/system/bin/device_config put activity_manager max_phantom_processes 2147483647",
-                                "settings put global settings_enable_monitor_phantom_procs false",
-                            ).joinToString(" && ")
-                            val proc = ProcessBuilder(rish.absolutePath, "-c", cmd)
-                                .redirectErrorStream(true)
-                                .start()
-                            val out = proc.inputStream.bufferedReader().readText().trim()
-                            val exit = proc.waitFor()
-                            if (exit != 0) {
-                                error("rish exited with $exit${if (out.isNotEmpty()) ": $out" else ""}")
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalButton(
+                onClick = {
+                    if (busy) return@FilledTonalButton
+                    busy = true
+                    status = "Applying Phantom Process Killer fix via rish..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val rish = rishBinFile()
+                                if (!rish.exists()) error("rish not installed yet")
+                                val cmd = listOf(
+                                    "/system/bin/device_config set_sync_disabled_for_tests persistent",
+                                    "/system/bin/device_config put activity_manager max_phantom_processes 2147483647",
+                                    "settings put global settings_enable_monitor_phantom_procs false",
+                                ).joinToString(" && ")
+                                val proc = ProcessBuilder(rish.absolutePath, "-c", cmd)
+                                    .redirectErrorStream(true)
+                                    .start()
+                                val out = proc.inputStream.bufferedReader().readText().trim()
+                                val exit = proc.waitFor()
+                                if (exit != 0) {
+                                    error("rish exited with $exit${if (out.isNotEmpty()) ": $out" else ""}")
+                                }
+                                "Phantom Process Killer disabled system-wide via rish"
                             }
-                            "Phantom Process Killer disabled via rish"
+                        }
+                        busy = false
+                        result.onSuccess { msg ->
+                            status = msg
+                            Toast.makeText(context, "Phantom Process Killer fixed", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            status = "Fix failed: ${err.message}"
+                            Toast.makeText(context, "Fix failed", Toast.LENGTH_SHORT).show()
                         }
                     }
-                    busy = false
-                    result.onSuccess { msg ->
-                        status = msg
-                        Toast.makeText(context, "Phantom Process Killer fixed", Toast.LENGTH_SHORT).show()
-                    }.onFailure { err ->
-                        status = "Fix failed: ${err.message}"
-                        Toast.makeText(context, "Fix failed", Toast.LENGTH_SHORT).show()
+                },
+                enabled = !busy && rishInstalled,
+                shape = RoundedCornerShape(50),
+            ) {
+                Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Fix")
+            }
+            OutlinedButton(
+                onClick = {
+                    if (busy) return@OutlinedButton
+                    busy = true
+                    status = "Restoring Android Phantom Process Killer defaults..."
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val rish = rishBinFile()
+                                if (!rish.exists()) error("rish not installed yet")
+                                val cmd = listOf(
+                                    "/system/bin/device_config delete activity_manager max_phantom_processes",
+                                    "/system/bin/device_config set_sync_disabled_for_tests none",
+                                    "settings put global settings_enable_monitor_phantom_procs true",
+                                ).joinToString(" && ")
+                                val proc = ProcessBuilder(rish.absolutePath, "-c", cmd)
+                                    .redirectErrorStream(true)
+                                    .start()
+                                val out = proc.inputStream.bufferedReader().readText().trim()
+                                val exit = proc.waitFor()
+                                if (exit != 0) {
+                                    error("rish exited with $exit${if (out.isNotEmpty()) ": $out" else ""}")
+                                }
+                                "Restored Android Phantom Process Killer defaults"
+                            }
+                        }
+                        busy = false
+                        result.onSuccess { msg ->
+                            status = msg
+                            Toast.makeText(context, "Defaults restored", Toast.LENGTH_SHORT).show()
+                        }.onFailure { err ->
+                            status = "Undo failed: ${err.message}"
+                            Toast.makeText(context, "Undo failed", Toast.LENGTH_SHORT).show()
+                        }
                     }
-                }
-            },
-            enabled = !busy && rishInstalled,
-            shape = RoundedCornerShape(50),
-        ) {
-            Icon(Icons.Rounded.Security, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Fix Phantom Process Killer")
+                },
+                enabled = !busy && rishInstalled,
+                shape = RoundedCornerShape(50),
+            ) {
+                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Undo fix")
+            }
         }
 
         if (status != null) {
