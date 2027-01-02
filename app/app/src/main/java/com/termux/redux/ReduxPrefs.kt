@@ -17,8 +17,21 @@ object ReduxPrefs {
     var showFRow: Boolean = false
     var highlightLinks: Boolean = true
     var linkColorHex: String = "#64B5F6"
-    var disableAllLogs: Boolean = false
+
+    // Centralized opt-in logging (all default false)
     var logDebPatches: Boolean = false
+    var logAppEvents: Boolean = false
+    var logTerminalIo: Boolean = false
+    var disableAllLogs: Boolean = true
+    val anyLogsEnabled: Boolean
+        get() = logDebPatches || logAppEvents || logTerminalIo
+
+    // Settings UX
+    var expertMode: Boolean = false
+    var motionBlurEnabled: Boolean = false
+    var motionBlurStrength: Float = 8f
+    var motionBlurThreshold: Float = 1400f
+
     var useDynamicColors: Boolean = true
     var accentPreset: String = "teal"
 
@@ -58,8 +71,17 @@ object ReduxPrefs {
             }
         highlightLinks = p.getBoolean("highlight_links", true)
         linkColorHex = p.getString("link_color_hex", "#64B5F6") ?: "#64B5F6"
-        disableAllLogs = p.getBoolean("disable_all_logs", false)
+
         logDebPatches = p.getBoolean("log_deb_patches", false)
+        logAppEvents = p.getBoolean("log_app_events", false)
+        logTerminalIo = p.getBoolean("log_terminal_io", false)
+        disableAllLogs = !anyLogsEnabled
+
+        expertMode = p.getBoolean("expert_mode", false)
+        motionBlurEnabled = p.getBoolean("motion_blur_enabled", false)
+        motionBlurStrength = p.getFloat("motion_blur_strength", 8f)
+        motionBlurThreshold = p.getFloat("motion_blur_threshold", 1400f)
+
         useDynamicColors = p.getBoolean("use_dynamic_colors", true)
         accentPreset = p.getString("accent_preset", "teal") ?: "teal"
         bgWallpaperMode = p.getBoolean("bg_wallpaper_mode", true)
